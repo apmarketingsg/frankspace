@@ -142,11 +142,6 @@ const CATALOGUE = {
       'Painting of balcony walls and ceiling',
       'Touch-ups and clean-up',
     ], { placeholder: true }],
-    ['bfeature', 'Feature wall cladding', 1000, 'grade', [
-      'Site measurement',
-      'Supply of timber-look or stone-look outdoor cladding panels',
-      'Installation on one wall, with edge trims',
-    ], { placeholder: true, note: 'Standard is a timber-look panel; Premium covers stone-look or larger walls.' }],
     ['grille', 'Invisible grilles', 1000, 'toggle', [
       'Site measurement',
       'Supply and installation of invisible grille cables and tracks',
