@@ -78,6 +78,13 @@ Email setup (Resend, free tier):
 4. **Needed for the client's copy:** verify your domain in Resend (Domains, Add domain, then add the DNS records it shows), then add `QUOTE_FROM_EMAIL`, for example `Frank Space <quotes@yourdomain.sg>`. Until then Resend only delivers to your own sign-up address, so clients do not get their copy (`client_email_error` in `quote_submissions` shows why) and emails come from `onboarding@resend.dev`.
 5. Optional: `QUOTE_REPLY_TO`, the address clients reach when they reply to their copy.
 
+Client copy from Gmail (while there is no domain):
+1. Google account, Security: switch on 2-Step Verification.
+2. Google account, search "App passwords": create one called "Frank Space". Copy the 16-character password.
+3. Supabase, Edge Functions, Secrets: add `GMAIL_USER` (the Gmail address) and `GMAIL_APP_PASSWORD` (the app password).
+4. When both are set, client copies go out from that Gmail account; your own copy still comes through Resend. Delete the two secrets once your domain is verified in Resend, and client copies switch back to Resend.
+5. Gmail limits how many emails an account can send per day, and the address clients see is the Gmail one.
+
 ## Prices (Supabase, private)
 
 Visitors cannot see the rate card: it is not in any file the website sends to a browser.

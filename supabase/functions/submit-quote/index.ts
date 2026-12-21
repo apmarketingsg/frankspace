@@ -12,7 +12,12 @@
 //   QUOTE_FROM_EMAIL    sender, e.g. "Frank Space <quotes@yourdomain.sg>", once your domain is verified in Resend.
 //                       Needed for the client's copy: without a verified domain Resend only delivers to your own address.
 //   QUOTE_REPLY_TO      optional address clients reach when they reply (defaults to QUOTE_TO_EMAIL)
+//   GMAIL_USER, GMAIL_APP_PASSWORD
+//                       optional: send the client's copy from this Gmail account (Google app password,
+//                       needs 2-Step Verification). Used instead of Resend for the client's copy while
+//                       there is no verified domain. Gmail is reached on port 465; Supabase blocks 25 and 587.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@6';
 import { priceAll } from './price_core.js';
 
 const cors = {
@@ -43,6 +48,24 @@ async function sendEmail(key: string, msg: Record<string, unknown>) {
     return res.ok ? null : `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
   } catch (e) {
     return `Resend unreachable: ${String(e).slice(0, 200)}`;
+  }
+}
+
+// Send through Gmail (SMTP over TLS, port 465). Returns null when sent, otherwise the reason.
+async function sendGmail(user: string, pass: string, msg: { to: string; replyTo?: string; subject: string; html: string; filename: string; pdf: string }) {
+  try {
+    const transport = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass } });
+    await transport.sendMail({
+      from: `"Frank Space" <${user}>`,
+      to: msg.to,
+      replyTo: msg.replyTo,
+      subject: msg.subject,
+      html: msg.html,
+      attachments: [{ filename: msg.filename, content: msg.pdf, encoding: 'base64', contentType: 'application/pdf' }],
+    });
+    return null;
+  } catch (e) {
+    return `Gmail: ${String((e as Error)?.message || e).slice(0, 300)}`;
   }
 }
 
@@ -148,8 +171,11 @@ Deno.serve(async (req) => {
 
   // 5. The client's copy.
   let clientError: string | null = null;
-  if (!key) {
-    clientError = 'Email not set up (RESEND_API_KEY missing)';
+  const gmailUser = Deno.env.get('GMAIL_USER');
+  const gmailPass = (Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s/g, '');
+  const useGmail = !!(gmailUser && gmailPass);
+  if (!key && !useGmail) {
+    clientError = 'Email not set up (no RESEND_API_KEY or Gmail secrets)';
   } else if (!email) {
     clientError = 'No client email';
   } else {
@@ -170,7 +196,11 @@ Deno.serve(async (req) => {
         <p style="font-size:13px;color:#6b7280">This is a preliminary estimate, not a binding quotation. Permit and approval charges are not included.</p>
         <p>Just being Frank, from start to finish.<br>The Frank Space team</p>
       </div>`;
-    clientError = await sendEmail(key, {
+    const subject = `Your Frank Space quote ${ref}`;
+    const filename = `Frank-Space-quote-${ref}.pdf`;
+    clientError = useGmail
+      ? await sendGmail(gmailUser!, gmailPass, { to: email, replyTo, subject, html: clientHtml, filename, pdf })
+      : await sendEmail(key!, {
       from,
       to: [email],
       reply_to: replyTo,
