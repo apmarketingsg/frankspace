@@ -84,6 +84,8 @@ async function pickFallbackModel(apiKey, exclude) {
   }
 }
 
+const { getUser } = require('./_auth');
+
 module.exports = async function handler(req, res) {
   // Setup check: open /api/read-floorplan in a browser. Shows whether the key is
   // visible to this deployment. Never shows the key itself.
@@ -97,6 +99,7 @@ module.exports = async function handler(req, res) {
       branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
       model,
       similar_variable_names: similar,
+      sign_in_required: true,
     };
     if (key) {
       // Ask Gemini which models this key can use. Confirms the key works.
@@ -126,6 +129,10 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'POST, GET');
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  // Only signed-in clients can use the reader, so strangers cannot run up the Gemini bill.
+  const user = await getUser(req);
+  if (!user) return res.status(401).json({ error: 'Please sign in to read your floor plan' });
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return res.status(500).json({ error: 'Floor plan reading is not configured' });

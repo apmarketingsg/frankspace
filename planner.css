@@ -362,3 +362,20 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 }
 
 .quote-excl { margin: 0.4rem 0 1.2rem; font-weight: 600; color: var(--navy); }
+
+/* Sign-in */
+.auth-area { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--muted); }
+.auth-area .auth-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login-dialog { border: none; border-radius: 22px; padding: 0; width: min(440px, calc(100vw - 2rem)); box-shadow: var(--shadow); }
+.login-dialog::backdrop { background: rgba(20, 28, 48, 0.55); }
+.login-form { padding: 2rem 1.8rem 1.6rem; display: grid; gap: 0.6rem; }
+.login-form h2 { margin: 0; font-family: var(--serif); font-size: 1.5rem; color: var(--navy); }
+.login-form [data-stage] { display: grid; gap: 0.6rem; }
+.login-form [data-stage][hidden] { display: none; }
+.login-form label { font-weight: 600; color: var(--navy); font-size: 0.9rem; }
+.login-form .btn { justify-self: start; }
+.login-lead { margin: 0 0 0.4rem; color: var(--muted); }
+.login-small { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.login-code { letter-spacing: 0.3em; font-size: 1.2rem; max-width: 200px; }
+.planner-steps .locked-icon { width: 13px; height: 13px; margin-left: 0.35rem; vertical-align: -1px; opacity: 0.7; }
+@media (max-width: 720px) { .auth-area .auth-email { display: none; } }

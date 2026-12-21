@@ -17,6 +17,7 @@
     <nav class="nav container" aria-label="Main">
       <a href="index.html" class="logo">Frank<span>Space</span></a>
       <div class="planner-header-actions">
+        <span class="auth-area" id="auth-area"></span>
         <button type="button" class="link-btn" id="reset">Start again</button>
         <a href="index.html" class="btn btn-small btn-ghost">Back to site</a>
       </div>
@@ -41,7 +42,7 @@
           <p class="eyebrow">Your plan so far</p>
           <dl id="summary"></dl>
         </div>
-        <p class="summary-note">Your answers stay in this browser until you ask for a quote. Floor plans are sent only when you press "Read my floor plan".</p>
+        <p class="summary-note">Your answers stay in this browser while you plan. Uploading a floor plan and seeing your quote need a free sign-in with your email; your quote is then saved to your account for our follow-up call.</p>
       </aside>
     </div>
   </main>
@@ -55,7 +56,33 @@
     <img id="plan-dialog-img" alt="Your floor plan">
   </dialog>
 
+  <dialog class="login-dialog" id="login-dialog" aria-labelledby="login-title">
+    <button type="button" class="plan-dialog-close" data-login="close" aria-label="Close">&times;</button>
+    <form class="login-form" novalidate>
+      <p class="eyebrow">Free account</p>
+      <h2 id="login-title">Sign in to Frank Space</h2>
+      <p class="login-lead" id="login-lead"></p>
+      <div data-stage="email">
+        <label for="login-email">Your email</label>
+        <input type="email" id="login-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+        <button type="button" class="btn" data-login="send">Email me a sign-in code</button>
+        <p class="login-small">No password needed. New here? This creates your account.</p>
+      </div>
+      <div data-stage="code" hidden>
+        <p class="login-small">We sent a 6-digit code to <strong id="login-sent-to"></strong>. Type it below, or click the link in the email.</p>
+        <label for="login-code">Sign-in code</label>
+        <input type="text" id="login-code" class="input login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+        <button type="button" class="btn" data-login="verify">Sign in</button>
+        <button type="button" class="link-btn" data-login="back">Use a different email or send a new code</button>
+      </div>
+      <p class="login-status status" hidden></p>
+      <p class="login-small muted">We use your email only to save your plan and contact you about your renovation.</p>
+    </form>
+  </dialog>
+
+  <script src="vendor/supabase/supabase.js"></script>
   <script src="rates.js"></script>
+  <script src="auth.js"></script>
   <script src="planner.js"></script>
 </body>
 </html>

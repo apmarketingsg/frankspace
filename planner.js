@@ -743,6 +743,7 @@ function quoteStep() {
       <button type="button" class="btn btn-outline" data-action="print">Print or save as PDF</button>
       ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
     </div>
+    <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
     <p class="status info" id="email-status" role="status"></p>
     <textarea class="input email-fallback" id="email-fallback" rows="8" readonly hidden aria-label="Quote text to copy"></textarea>
   </section>
@@ -791,7 +792,7 @@ function renderSteps() {
   document.getElementById('steps').innerHTML = STEPS.map(([name], i) => {
     const can = canReach(i);
     return `<li class="${i === state.step ? 'current' : i < state.step ? 'done' : ''}">
-      <button type="button" data-action="goto" data-step="${i}" ${can ? '' : 'disabled'} ${i === state.step ? 'aria-current="step"' : ''}><span>${i < state.step ? '&#10003;' : i + 1}</span>${name}</button></li>`;
+      <button type="button" data-action="goto" data-step="${i}" ${can ? '' : 'disabled'} ${i === state.step ? 'aria-current="step"' : ''}><span>${i < state.step ? '&#10003;' : i + 1}</span>${name}${i === QUOTE_STEP && !Auth.user ? LOCK : ''}</button></li>`;
   }).join('');
   document.getElementById('step-title').textContent = STEPS[state.step][1];
   document.getElementById('step-lead').textContent = STEPS[state.step][2];
@@ -831,6 +832,40 @@ function renderSummary() {
     `<div><dt>${k}</dt><dd class="${v ? '' : 'empty'}">${v ? esc(v) : 'Not set yet'}</dd></div>`).join('');
 }
 
+const QUOTE_STEP = 5;
+const LOCK = '<svg class="locked-icon" viewBox="0 0 24 24" aria-label="Sign in needed"><path d="M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+function renderAuthArea() {
+  const u = Auth.user;
+  document.getElementById('auth-area').innerHTML = u
+    ? `<span class="auth-email" title="${esc(u.email || '')}">${esc(u.email || 'Signed in')}</span><button type="button" class="link-btn" id="sign-out">Sign out</button>`
+    : '<button type="button" class="link-btn" id="sign-in">Sign in</button>';
+}
+
+// Save the quote to the client's account so the team can follow up. Debounced.
+let saveTimer = null;
+function saveQuoteSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    if (!Auth.user || !Auth.db || state.step !== QUOTE_STEP) return;
+    const { error } = await Auth.db.from('quotes').upsert({
+      user_id: Auth.user.id,
+      email: Auth.user.email,
+      ref: state.quoteRef,
+      property: homeLabel(),
+      total: grandTotal(),
+      plan: state,
+      quote_text: quoteText(),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,ref' });
+    const el = document.getElementById('quote-saved');
+    if (el) {
+      el.textContent = error ? 'We could not save this quote to your account just now. Your plan is still in this browser.' : `Saved to your account (${Auth.user.email}).`;
+      el.className = `status ${error ? 'warn' : 'ok'}`;
+    }
+  }, 800);
+}
+
 function render() {
   const s = state.step;
   document.getElementById('app').innerHTML = [
@@ -841,6 +876,8 @@ function render() {
   renderSteps();
   renderSummary();
   renderPlanRef();
+  renderAuthArea();
+  if (state.step === QUOTE_STEP && Auth.user) saveQuoteSoon();
 }
 
 // Steps open in order: home details first, then rooms, then works in every room.
@@ -853,6 +890,11 @@ function canReach(n) {
 
 function goTo(n) {
   if (n < 0 || n >= STEPS.length || !canReach(n)) return;
+  // The quote needs a sign-in. Their plan stays as it is while they sign in.
+  if (n === QUOTE_STEP && !Auth.user) {
+    Auth.require('quote').then((ok) => { if (ok) goTo(n); });
+    return;
+  }
   if (n >= 1) syncRenoRooms();
   state.step = n;
   save(); render();
@@ -962,6 +1004,7 @@ function pdfToBase64(file) {
 
 async function readPlan() {
   if (!planFile || reading) return;
+  if (!Auth.user) { if (await Auth.require('plan')) readPlan(); return; }
   reading = true;
   setStatus('This usually takes a few seconds.', 'info');
   render();
@@ -969,10 +1012,15 @@ async function readPlan() {
     const payload = planFile.type === 'application/pdf' ? await pdfToBase64(planFile) : await imageToBase64(planFile);
     const res = await fetch(API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.token}` },
       body: JSON.stringify({ ...payload, property: state.property, subtype: state.subtype, unitSqm: unitSqm() }),
     });
     if (res.status === 404) throw new Error('not-deployed');
+    if (res.status === 401) {
+      await Auth.signOut();
+      setStatus('Your sign-in has expired. Please sign in again, then press "Read my floor plan".', 'warn');
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'failed');
 
@@ -1148,8 +1196,23 @@ app.addEventListener('drop', (e) => {
   const dz = e.target.closest('#dropzone');
   if (!dz) return;
   e.preventDefault();
-  acceptFile(e.dataTransfer.files[0]);
+  dz.classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (Auth.user) { acceptFile(file); return; }
+  Auth.require('plan').then((ok) => { if (ok) acceptFile(file); });
 });
+
+// Uploading a floor plan needs a sign-in: catch the click before the file picker opens.
+app.addEventListener('click', (e) => {
+  if (Auth.user || !e.target.closest('#dropzone')) return;
+  e.preventDefault();
+  Auth.require('plan').then((ok) => {
+    if (!ok) return;
+    render();
+    const input = document.getElementById('plan-input');
+    if (input) input.click(); // may be blocked by the browser; the client can then click again
+  });
+}, true);
 
 const planDialog = document.getElementById('plan-dialog');
 document.addEventListener('click', (e) => {
@@ -1177,6 +1240,17 @@ document.getElementById('reset').addEventListener('click', () => {
   if (planPreviewUrl) URL.revokeObjectURL(planPreviewUrl);
   planFile = null; planPreviewUrl = null; setStatus('');
   state = blank(); save(); render();
+});
+
+document.getElementById('auth-area').addEventListener('click', (e) => {
+  if (e.target.id === 'sign-in') Auth.open('header');
+  if (e.target.id === 'sign-out') Auth.signOut();
+});
+
+// Re-draw when the client signs in or out. Signing out on the quote step goes back a step.
+Auth.onChange(() => {
+  if (state.step === QUOTE_STEP && !Auth.user) { state.step = QUOTE_STEP - 1; save(); }
+  render();
 });
 
 render();
