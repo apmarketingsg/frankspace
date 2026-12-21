@@ -64,25 +64,3 @@ const revealObserver = new IntersectionObserver(
   { threshold: 0.12 }
 );
 revealTargets.forEach((el) => revealObserver.observe(el));
-
-// Contact form: basic validation. The form is not yet connected to a
-// backend; set the form's action to your form service URL (see README).
-const form = document.querySelector('.contact-form');
-const status = form.querySelector('.form-status');
-form.addEventListener('submit', (e) => {
-  let ok = true;
-  form.querySelectorAll('[required]').forEach((input) => {
-    const valid = input.value.trim() !== '' && input.checkValidity();
-    input.closest('.field').classList.toggle('invalid', !valid);
-    if (!valid) ok = false;
-  });
-  if (!ok) {
-    e.preventDefault();
-    status.textContent = 'Please fill in your name, mobile and a valid email.';
-    return;
-  }
-  if (form.getAttribute('action') === '#') {
-    e.preventDefault();
-    status.textContent = 'This form is not connected yet. Please contact us directly for now.';
-  }
-});

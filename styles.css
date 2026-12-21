@@ -172,19 +172,6 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 .contact .eyebrow { color: var(--mustard); }
 .contact-inner { display: grid; grid-template-columns: 1fr 1.2fr; gap: 3rem; align-items: start; }
 .contact-copy p { color: rgba(255,255,255,0.8); }
-.contact-form { background: var(--paper); color: var(--ink); border-radius: 20px; padding: 2rem; display: grid; gap: 1rem; }
-.field { display: grid; gap: 0.35rem; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-.field label { font-size: 0.85rem; font-weight: 600; color: var(--navy); }
-.field input, .field select, .field textarea {
-  font: inherit; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--cream); color: var(--ink);
-}
-.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--coral); outline-offset: 1px; background: #fff; }
-.field.invalid input { border-color: var(--coral); }
-.contact-form .btn { justify-self: start; }
-.form-status { margin: 0; font-size: 0.9rem; color: var(--muted); min-height: 1.2em; }
-
 /* Footer */
 .site-footer { background: #151d31; color: rgba(255,255,255,0.75); padding: 2.5rem 0; }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -220,6 +207,6 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
     display: none;
   }
   .nav-links.open { display: flex; }
-  .stage-grid, .field-row { grid-template-columns: 1fr; }
+  .stage-grid { grid-template-columns: 1fr; }
   .stage-num { font-size: 2rem; min-width: 2.4rem; }
 }

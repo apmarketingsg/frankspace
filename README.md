@@ -7,9 +7,9 @@ The page walks a visitor through the six stages of a renovation and shows which 
 
 ## Structure
 
-- `index.html`: the page (hero, three promises, six-stage journey, overview graphics, contact form)
+- `index.html`: the page (hero, three promises, six-stage journey, overview graphics, contact section)
 - `styles.css`: styling, palette taken from the brand graphics (navy, coral, mustard)
-- `script.js`: mobile menu, stage tracker, scroll reveals, form validation
+- `script.js`: mobile menu, stage tracker, scroll reveals
 - `assets/`: the journey map and three-approaches graphics
 
 ## Run locally
@@ -22,6 +22,6 @@ python3 -m http.server 8000
 
 ## Before going live
 
-- **Contact form:** it is not connected yet. Set the form's `action` in `index.html` to a form service endpoint (for example Formspree or Netlify Forms) or your own backend.
+- **Contact section:** the contact method (WhatsApp button, or phone and email) still needs adding in the `contact-actions` block of `index.html`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.
