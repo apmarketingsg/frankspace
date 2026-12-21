@@ -12,7 +12,7 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `script.js`: mobile menu, stage tracker, scroll reveals
 - `assets/`: hero photo (hero-640 and hero-1000, WebP with JPEG fallback) and theme photos for the planner
 - `planner.html`, `planner.css`, `planner.js`: the six-step budget planner (home, rooms, scope of works, design themes, budget allocation, quote). Served at `/planner`.
-- `rates.js`: **edit this to change prices, work items, design themes and contact details.** The prices in it are the illustrative demo rates from the original prototype, not Frank Space's rate card.
+- `rates.js`: item names, included scope, notes, design themes and contact details. **No prices.** Prices live in Supabase (see "Prices" below).
 - `vercel.json`: turns on clean addresses, so `/planner.html` is served as `/planner`.
 - `api/read-floorplan.js`: Vercel serverless function that sends an uploaded floor plan to Gemini and returns the rooms and sizes it finds
 
@@ -45,7 +45,7 @@ python3 -m http.server 8000
 
 - **Contact details:** set `CONTACT` in `rates.js` (used on the quote page; the email button stays disabled until it is set), and in `index.html` replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
-- **Rate card:** replace the illustrative prices in `rates.js` with real ones. Clients see every price as final, with no tag. Items still on a made-up rate are marked `placeholder: true` in `rates.js` (balcony items, kitchen per-unit rates, wardrobe rate per ft run): search for it, put in your real rate, then delete the marker.
+- **Rate card:** put your real prices into Supabase table `rate_items` and tick `confirmed` on each one. Rows with `confirmed` unticked are still illustrative.
 - **Size-based carpentry:** kitchen cabinets assume 30% of the kitchen floor and bedroom wardrobes 20% of the bedroom floor, both 600 mm deep. Change `SIZING` in `rates.js` to adjust.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.
 
@@ -60,3 +60,15 @@ Before going live, in the Supabase dashboard:
 1. Authentication, URL Configuration: set Site URL to your live address and add it under Redirect URLs.
 2. Authentication, Emails: in the "Magic Link" and "Confirm signup" templates add the line `Your code: {{ .Token }}` so clients get a code as well as a link.
 3. Authentication, Emails, SMTP: connect your own email sender. Supabase's built-in sender allows only a few emails an hour.
+
+
+## Prices (Supabase, private)
+
+Visitors cannot see the rate card: it is not in any file the website sends to a browser.
+
+- **Where:** Supabase project `frankspace`, Table Editor:
+  - `rate_items`: one row per work item. `price` is the fixed price, the Standard price, or the per-unit rate (`unit` says ft run or sq ft). Zip blinds keep their prices in `options`. Balcony decking uses `decking_rate`. `confirmed` shows which rates are real.
+  - `rate_settings`: `premium_factor` (Premium = Standard x this) and the flooring works scope factors (lay new, overlay, hack and replace).
+- **How it works:** the planner sends the items a client is looking at to the Supabase function `price` (code in `supabase/functions/price/`). It reads the private tables and sends back prices for those items only. Changes in the tables show up within about a minute.
+- **Adding a new work item:** add it to `CATALOGUE` in `rates.js` (name, scope, kind) and add a row with the same category and id to `rate_items`.
+- **Limits:** a visitor still sees the price of each item they choose, and someone determined could ask the price function about every item one by one. What they cannot do is open your whole rate card in one go.

@@ -2,10 +2,10 @@
 /*
   Frank Space planner: rates, themes and contact details.
 
-  Everything a non-developer may need to change lives in this file.
-  The prices below are the ILLUSTRATIVE demo rates from the original HDB
-  renovation prototype. Replace them with Frank Space's own rate card
-  before going live.
+  Item names, included scope, notes, themes and contact details live in this file.
+  PRICES ARE NOT HERE. They are kept in the Supabase database (tables rate_items and
+  rate_settings), which website visitors cannot read. The planner asks the server
+  function "price" for the prices of the items a client is looking at.
 */
 
 // Contact details used on the quote page. Replace both placeholders.
@@ -14,11 +14,9 @@ const CONTACT = {
   email: '[EMAIL]',   // quotes are emailed here, e.g. 'enquiries@frankspace.sg'
 };
 
-// Pricing adjustments
-const PREMIUM_FACTOR = 1.4;   // Premium quality level, applied to 'grade' and 'floor' items
 // Flooring works scope. The client picks one per flooring item.
 const CONDITIONS = ['To lay new', 'To overlay', 'To hack and replace'];
-const DECKING = 'To install decking'; // extra works scope, only on items with a "decking" rate
+const DECKING = 'To install decking'; // extra works scope, only on items with decking: true
 // What each works scope adds to "What is included" (same order as CONDITIONS, then decking).
 const WORKS_SCOPE = [
   ['Prepare the bare or unfinished surface'],
@@ -39,7 +37,6 @@ const WET_NOTES = [
   'Hacking off old tiles damages the waterproofing underneath, so a new membrane and flood test are included.',
   'The existing floor is not disturbed, so no new waterproofing is needed. The floor drain stays reachable for cleaning.',
 ];
-const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to flooring prices
 
 /*
   Size-based estimates. Built-in carpentry is priced from the room's floor size:
@@ -56,15 +53,16 @@ const SIZING = {
 
 /*
   Work items per room category.
-  Each item: [id, name, price, kind, included scope, extras]
+  Each item: [id, name, options, kind, included scope, extras]
+  options: list of option names for 'choice' items, otherwise null. Prices are in Supabase.
   kind:
-    'grade'  = Standard/Premium choice; price is the Standard price in S$
-    'floor'  = grade plus existing floor condition
+    'grade'  = Standard/Premium choice
+    'floor'  = grade plus works scope (lay new, overlay, hack and replace)
     'toggle' = one fixed price
-    'choice' = the client picks one named option; price is { 'Option name': S$, ... }
-    'measured' = price is per unit; quantity comes from the room size (extras: measure, unit, grade, condition)
-  extras (optional): { note: 'shown to the client under the item', placeholder: true }
-    placeholder: true tags the price on screen as a placeholder. Remove it once the real rate is in.
+    'choice' = the client picks one named option
+    'measured' = priced per unit; quantity comes from the room size (extras: measure, unit, grade, condition)
+  extras (optional): { note: 'shown to the client under the item' }
+  The id and room category must match a row in Supabase table rate_items.
 */
 const PAINT = ['Surface preparation and protection', 'Supply of selected paint and consumables', 'Painting of agreed wall and ceiling surfaces', 'Touch-ups and clean-up'];
 const FLOOR = ['Site protection and preparation', 'Selected floor finish and consumables', 'Laying or installation, and finishing', 'Debris removal where applicable'];
@@ -77,82 +75,72 @@ const BATH_TILES = ['Protection and preparation of floor and wall surfaces', 'Su
 
 const CATALOGUE = {
   living: [
-    ['paint', 'Painting', 850, 'grade', PAINT],
-    ['floor', 'Flooring', 3200, 'floor', FLOOR],
+    ['paint', 'Painting', null, 'grade', PAINT],
+    ['floor', 'Flooring', null, 'floor', FLOOR],
   ],
   // Works for the whole home, shown as its own tab after the rooms. Ticked by default.
   home: [
-    ['clean', 'Post-renovation cleaning', 888, 'toggle', [
+    ['clean', 'Post-renovation cleaning', null, 'toggle', [
       'Removal of renovation dust and debris from all rooms',
       'Cleaning of floors, walls, windows, grilles and tracks',
       'Wipe-down of carpentry inside and out, kitchen and bathrooms',
       'Done once all works are complete, before handover',
     ], { defaultOn: true }],
   ],
-  // Bedroom wardrobes are priced per ft run from the bedroom's floor size (see SIZING).
-  // PLACEHOLDER rate S$270 per ft run: chosen so the size-based price lands close to the
-  // prototype's fixed wardrobe prices (S$3,600 master, S$2,900 common) for a 12 sqm master
-  // and 10 sqm common bedroom. Replace with your real rate, then delete "placeholder: true".
+  // Bedroom wardrobes and kitchen carpentry are priced per unit from the room size (see SIZING).
   master: [
-    ['paint', 'Painting', 650, 'grade', PAINT],
-    ['floor', 'Flooring', 1800, 'floor', FLOOR],
-    ['wardrobe', 'Built-in wardrobe (full height)', 270, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true, placeholder: true }],
-    ['door', 'Door replacement', 750, 'toggle', DOOR],
+    ['paint', 'Painting', null, 'grade', PAINT],
+    ['floor', 'Flooring', null, 'floor', FLOOR],
+    ['wardrobe', 'Built-in wardrobe (full height)', null, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true }],
+    ['door', 'Door replacement', null, 'toggle', DOOR],
   ],
   common: [
-    ['paint', 'Painting', 600, 'grade', PAINT],
-    ['floor', 'Flooring', 1600, 'floor', FLOOR],
-    ['wardrobe', 'Built-in wardrobe (full height)', 270, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true, placeholder: true }],
-    ['door', 'Door replacement', 750, 'toggle', DOOR],
+    ['paint', 'Painting', null, 'grade', PAINT],
+    ['floor', 'Flooring', null, 'floor', FLOOR],
+    ['wardrobe', 'Built-in wardrobe (full height)', null, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true }],
+    ['door', 'Door replacement', null, 'toggle', DOOR],
   ],
-  // Kitchen: carpentry, countertop, backsplash and flooring are priced from the kitchen's
-  // floor size (see SIZING). PLACEHOLDER unit rates: replace with real ones,
-  // then delete "placeholder: true".
   kitchen: [
-    ['cab', 'Kitchen cabinets (top and bottom)', 400, 'measured', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments'],
-      { measure: 'cabinetRun', unit: 'ft run', grade: true, placeholder: true }],
-    ['counter', 'Countertop', 150, 'measured', ['Site measurement and templating', 'Supply of selected countertop material', 'Cutting and fabrication', 'Installation, sealing and finishing'],
-      { measure: 'cabinetRun', unit: 'ft run', grade: true, placeholder: true }],
-    ['backsplash', 'Backsplash', 25, 'measured', ['Surface preparation', 'Supply of selected backsplash finish', 'Installation, grouting or sealing and finishing'],
-      { measure: 'backsplash', unit: 'sq ft', placeholder: true }],
-    ['floor', 'Flooring', 12, 'measured', FLOOR,
-      { measure: 'floor', unit: 'sq ft', grade: true, condition: true, wet: true, placeholder: true }],
-    ['sink', 'Kitchen sink installation (labour only)', 420, 'toggle', ['Removal of existing sink where applicable', 'Installation of customer-supplied kitchen sink', 'Basic connection to existing supply and waste points', 'Testing for leaks; sink and tap purchase excluded']],
-    ['paint', 'Painting', 700, 'grade', PAINT],
+    ['cab', 'Kitchen cabinets (top and bottom)', null, 'measured', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments'],
+      { measure: 'cabinetRun', unit: 'ft run', grade: true }],
+    ['counter', 'Countertop', null, 'measured', ['Site measurement and templating', 'Supply of selected countertop material', 'Cutting and fabrication', 'Installation, sealing and finishing'],
+      { measure: 'cabinetRun', unit: 'ft run', grade: true }],
+    ['backsplash', 'Backsplash', null, 'measured', ['Surface preparation', 'Supply of selected backsplash finish', 'Installation, grouting or sealing and finishing'],
+      { measure: 'backsplash', unit: 'sq ft' }],
+    ['floor', 'Flooring', null, 'measured', FLOOR,
+      { measure: 'floor', unit: 'sq ft', grade: true, condition: true, wet: true }],
+    ['sink', 'Kitchen sink installation (labour only)', null, 'toggle', ['Removal of existing sink where applicable', 'Installation of customer-supplied kitchen sink', 'Basic connection to existing supply and waste points', 'Testing for leaks; sink and tap purchase excluded']],
+    ['paint', 'Painting', null, 'grade', PAINT],
   ],
-  // PLACEHOLDER PRICES: the balcony rates below are round numbers to make the planner work.
-  // Replace them with Frank Space's real rates, then delete "placeholder: true".
   balcony: [
     // Same as the kitchen flooring (per sq ft, waterproofing by works scope), plus decking.
-    // Decking rate: the old placeholder priced decking at twice an overlay of tiles,
-    // so S$22 is about 2 x the overlay rate (S$12 x 0.92). Replace with your real rate.
-    ['bfloor', 'Balcony flooring', 12, 'measured', FLOOR, {
-      measure: 'floor', unit: 'sq ft', grade: true, condition: true, wet: true, decking: 22, placeholder: true,
+    ['bfloor', 'Balcony flooring', null, 'measured', FLOOR, {
+      measure: 'floor', unit: 'sq ft', grade: true, condition: true, wet: true, decking: true,
       note: 'Tiles are the practical choice: non-slip outdoor tiles. Composite decking gives a warm wood look but, unlike real timber, does not rot, warp or need oiling in our rain and humidity. Leave this unticked to keep your existing floor.',
     }],
-    ['zip', 'Zip blinds', { 'Manual': 1500, 'Motorised': 2500 }, 'choice', [
+    ['zip', 'Zip blinds', ['Manual', 'Motorised'], 'choice', [
       'Site measurement of the balcony opening',
       'Supply of outdoor zip-track blinds in the selected fabric and colour',
       'Installation of side tracks, bracket fixing and sealing',
       'Testing and handover',
-    ], { placeholder: true, note: 'Keeps out rain and sun while you keep the view. The final price depends on the width and height of your balcony opening, measured on site. Condo management may need to approve the colour and fixing.' }],
-    ['bpaint', 'Painting (weather-resistant)', 500, 'toggle', [
+    ], { note: 'Keeps out rain and sun while you keep the view. The final price depends on the width and height of your balcony opening, measured on site. Condo management may need to approve the colour and fixing.' }],
+    ['bpaint', 'Painting (weather-resistant)', null, 'toggle', [
       'Surface preparation and protection',
       'Supply of exterior-grade, weather-resistant paint',
       'Painting of balcony walls and ceiling',
       'Touch-ups and clean-up',
-    ], { placeholder: true }],
-    ['grille', 'Invisible grilles', 1000, 'toggle', [
+    ]],
+    ['grille', 'Invisible grilles', null, 'toggle', [
       'Site measurement',
       'Supply and installation of invisible grille cables and tracks',
       'Tension check and safety test',
-    ], { placeholder: true, note: 'Popular for child and pet safety. Final price depends on the balcony width, confirmed when we measure on site.' }],
+    ], { note: 'Popular for child and pet safety. Final price depends on the balcony width, confirmed when we measure on site.' }],
   ],
   bath: [
-    ['wc', 'WC and basin installation (labour only)', 600, 'toggle', WC],
-    ['shower', 'Shower fittings installation (labour only)', 320, 'toggle', SHOWER],
-    ['vanity', 'Custom vanity cabinet', 1300, 'grade', VANITY],
-    ['tiles', 'Floor and wall finishes', 3800, 'floor', BATH_TILES],
+    ['wc', 'WC and basin installation (labour only)', null, 'toggle', WC],
+    ['shower', 'Shower fittings installation (labour only)', null, 'toggle', SHOWER],
+    ['vanity', 'Custom vanity cabinet', null, 'grade', VANITY],
+    ['tiles', 'Floor and wall finishes', null, 'floor', BATH_TILES],
   ],
 };
 

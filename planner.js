@@ -83,7 +83,7 @@ const save = () => {
   }
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => 'S$' + Math.round(n).toLocaleString('en-SG');
+const money = (n) => (n == null || !Number.isFinite(n) ? 'S$...' : 'S$' + Math.round(n).toLocaleString('en-SG'));
 const unitSqm = () => {
   const v = Number(state.unitSize);
   if (!v) return null;
@@ -316,8 +316,11 @@ const siteVisitRooms = () => state.reno.filter((r) => r.on && !catOf(r));
 
 const itemKey = (room, row) => room.id + '|' + row[0];
 const isChoice = (row) => row[3] === 'choice';
-const optionsOf = (row) => Object.keys(row[2]);
-const cheapestOption = (row) => optionsOf(row).reduce((a, k) => (row[2][k] < row[2][a] ? k : a));
+const optionsOf = (row) => row[2] || [];
+const cheapestOption = (room, row) => {
+  const o = book(room, row)?.options || {};
+  return optionsOf(row).reduce((a, k) => ((o[k] ?? Infinity) < (o[a] ?? Infinity) ? k : a));
+};
 const meta = (row) => row[5] || {};
 const isMeasured = (row) => row[3] === 'measured';
 const hasGrade = (row) => ['grade', 'floor'].includes(row[3]) || (isMeasured(row) && Boolean(meta(row).grade));
@@ -366,11 +369,57 @@ function quantity(room, row) {
 }
 const qtyText = (room, row) => (quantity(room, row) == null ? '' : `about ${quantity(room, row)} ${meta(row).unit}`);
 const needsSize = (room) => roomItems(room).some((row) => isMeasured(row) && item(room, row).on) && !Number(room.sqm);
+/* ---------- Prices ----------
+  Prices are not in this file or in rates.js. They live in the Supabase database, which
+  visitors cannot read. The server function "price" returns prices for the items a client
+  is looking at; we keep the answer in priceBook and draw from it. */
+const PRICE_URL = `${SUPABASE_URL}/functions/v1/price`;
+let priceBook = {};
+let pricesFailed = false;
+let priceReqKey = '';
+let priceTimer = null;
+const serverKey = (room, row) => `${room.id}|${catOf(room)}|${row[0]}`;
+const book = (room, row) => priceBook[serverKey(room, row)];
+
+function priceRequest() {
+  const items = {};
+  withHome().forEach((room) => roomItems(room).forEach((row) => {
+    const x = item(room, row);
+    items[serverKey(room, row)] = { on: x.on, grade: x.grade, condition: x.condition, option: x.option, qty: isMeasured(row) ? quantity(room, row) : null };
+  }));
+  return { items };
+}
+// Ask the server for prices whenever what the client has chosen changes.
+function refreshPrices() {
+  const req = priceRequest();
+  if (!Object.keys(req.items).length) return;
+  const key = JSON.stringify(req);
+  if (key === priceReqKey) return;
+  priceReqKey = key;
+  clearTimeout(priceTimer);
+  priceTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(PRICE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
+        body: key,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.prices) throw new Error(data.error || 'failed');
+      if (key !== priceReqKey) return; // a newer request is on its way
+      priceBook = data.prices;
+      pricesFailed = false;
+    } catch {
+      pricesFailed = true;
+      priceReqKey = ''; // try again on the next change
+    }
+    render();
+  }, 120);
+}
+
 function fromPrice(room, row) {
-  if (isChoice(row)) return Math.min(...Object.values(row[2]));
-  const condMin = hasCond(row) ? Math.min(...CONDITION_FACTOR) : 1;
-  if (isMeasured(row)) return quantity(room, row) == null ? null : row[2] * quantity(room, row) * condMin;
-  return row[2] * condMin;
+  const b = book(room, row);
+  return b ? b.from : null;
 }
 function item(room, row) {
   const x = state.items[itemKey(room, row)] || { on: Boolean(meta(row).defaultOn), grade: 'Standard', condition: defaultCondition() };
@@ -385,20 +434,17 @@ function setItem(roomId, itemId, key, val) {
 function price(room, row, override = {}) {
   const x = { ...item(room, row), ...override };
   if (!x.on) return 0;
-  if (isChoice(row)) return Math.round(row[2][x.option]);
-  let p = row[2];
-  if (isMeasured(row)) {
-    const q = quantity(room, row);
-    if (q == null) return 0;
-    p *= q;
-  }
-  if (hasGrade(row) && x.grade === 'Premium') p *= PREMIUM_FACTOR;
-  if (hasCond(row) && x.condition === 3 && meta(row).decking) p = (p / row[2]) * meta(row).decking;
-  else if (hasCond(row)) p *= CONDITION_FACTOR[x.condition] ?? 1;
-  return Math.round(p);
+  if (isMeasured(row) && quantity(room, row) == null) return 0;
+  const b = book(room, row);
+  if (!b) return null;
+  if (override.option) return b.options ? b.options[override.option] ?? null : null;
+  if (override.grade === 'Standard') return b.standard;
+  return b.price;
 }
-const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, row), 0);
-const grandTotal = () => withHome().reduce((a, r) => a + roomTotal(r), 0);
+// Totals are null (shown as "S$...") until every price has arrived.
+const sumOrNull = (list) => (list.some((n) => n == null) ? null : list.reduce((a, n) => a + n, 0));
+const roomTotal = (room) => sumOrNull(roomItems(room).map((row) => price(room, row)));
+const grandTotal = () => sumOrNull(withHome().map((r) => roomTotal(r)));
 const selectedItems = (room) => roomItems(room).filter((row) => item(room, row).on);
 const anyItems = () => chosenRooms().some((r) => selectedItems(r).length);
 const roomsLeft = () => chosenRooms().filter((r) => !selectedItems(r).length || needsSize(r));
@@ -535,13 +581,13 @@ function scopeStep() {
             return x.on ? money(price(room, row)) : `from ${money(fromPrice(room, row))}`;
           })()}</span>
         </label>
-        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(x.on && hasCond(row) && x.condition === 3 && meta(row).decking ? meta(row).decking : row[2])} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}${hasCond(row) ? (x.on && x.condition === 3 && meta(row).decking ? ' for decking' : ', before the works scope adjustment') : ''}.</p>` : ''}
+        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(book(room, row)?.unit)} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}${hasCond(row) ? (x.condition === 3 && meta(row).decking ? ' for decking' : ', before the works scope adjustment') : ''}.</p>` : ''}
         ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
         ${x.on && hasCond(row) && meta(row).wet ? `<p class="scope-note">${esc(WET_NOTES[condOptions(row)[x.condition] ? x.condition : 0])}</p>` : ''}
         ${x.on && isChoice(row) && meta(row).optionNotes?.[x.option] ? `<p class="scope-note">${esc(meta(row).optionNotes[x.option])}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
-          ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(row[2][o])})</option>`).join('')}</select></label>` : ''}
+          ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(book(room, row)?.options?.[o])})</option>`).join('')}</select></label>` : ''}
           ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
           ${hasCond(row) ? `<label>Works scope<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${condOptions(row).map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
         </div>
@@ -619,11 +665,12 @@ function budgetStep() {
   if (b && total > b) {
     rooms.forEach((r) => selectedItems(r).forEach((row) => {
       if (isChoice(row)) {
-        const cheap = cheapestOption(row);
+        const cheap = cheapestOption(r, row);
         const save = price(r, row) - price(r, row, { option: cheap });
-        if (save > 0) savings.push({ r, row, save, key: 'option', value: cheap, label: `Switch to ${cheap}` });
+        if (save > 0 && Number.isFinite(save)) savings.push({ r, row, save, key: 'option', value: cheap, label: `Switch to ${cheap}` });
       } else if (hasGrade(row) && item(r, row).grade === 'Premium') {
-        savings.push({ r, row, save: price(r, row) - price(r, row, { grade: 'Standard' }), key: 'grade', value: 'Standard', label: 'Switch to Standard' });
+        const save = price(r, row) - price(r, row, { grade: 'Standard' });
+        if (Number.isFinite(save) && save > 0) savings.push({ r, row, save, key: 'grade', value: 'Standard', label: 'Switch to Standard' });
       }
     }));
     savings.sort((a, c) => c.save - a.save);
@@ -847,7 +894,7 @@ let saveTimer = null;
 function saveQuoteSoon() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    if (!Auth.user || !Auth.db || state.step !== QUOTE_STEP) return;
+    if (!Auth.user || !Auth.db || state.step !== QUOTE_STEP || grandTotal() == null) return;
     const { error } = await Auth.db.from('quotes').upsert({
       user_id: Auth.user.id,
       email: Auth.user.email,
@@ -877,6 +924,9 @@ function render() {
   renderSummary();
   renderPlanRef();
   renderAuthArea();
+  refreshPrices();
+  const warn = document.getElementById('price-warning');
+  if (warn) warn.hidden = !pricesFailed;
   if (state.step === QUOTE_STEP && Auth.user) saveQuoteSoon();
 }
 
