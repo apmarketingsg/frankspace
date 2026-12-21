@@ -13,8 +13,9 @@ const MAX_BASE64_LENGTH = 4.2 * 1024 * 1024; // Vercel rejects request bodies ov
 
 const ROOM_TYPES = [
   'Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom',
-  'Study', 'Balcony', 'Service yard', 'Household shelter', 'Store room', 'Utility room', 'Other',
+  'Study', 'Balcony', 'Service yard', 'Household shelter', 'Store room', 'Utility room', 'A/C ledge', 'Other',
 ];
+const SIZE_BASIS = ['printed', 'proportional', 'guess', 'none'];
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -27,9 +28,10 @@ const RESPONSE_SCHEMA = {
           type: { type: 'STRING', enum: ROOM_TYPES },
           name: { type: 'STRING', description: 'Label as written on the plan, or a short descriptive label' },
           area_sqm: { type: 'NUMBER', nullable: true, description: 'Floor area in square metres, or null if it cannot be determined' },
+          size_basis: { type: 'STRING', enum: SIZE_BASIS, description: 'printed = from dimensions or areas on the plan; proportional = share of a known total area; guess = no dimensions or total; none = area_sqm is null' },
           confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
         },
-        required: ['type', 'name', 'area_sqm', 'confidence'],
+        required: ['type', 'name', 'area_sqm', 'size_basis', 'confidence'],
       },
     },
     total_area_sqm: { type: 'NUMBER', nullable: true },
@@ -38,22 +40,27 @@ const RESPONSE_SCHEMA = {
   required: ['rooms', 'total_area_sqm', 'notes'],
 };
 
-function buildPrompt(property, subtype) {
+function buildPrompt(property, subtype, unitSqm) {
   const home = property === 'Condo' ? 'a Singapore condominium unit' : property === 'HDB' ? 'a Singapore HDB flat' : 'a Singapore home';
+  const total = unitSqm
+    ? `The homeowner says the unit is ${unitSqm} sqm (${Math.round(unitSqm * 10.764)} sq ft) in total. Treat this as the total area, even if the plan prints a different figure; if it does, mention the difference in notes.`
+    : 'The homeowner has not given the unit size. If the plan prints a total area, use that as the total.';
   return `You are reading the floor plan of ${home}${subtype ? ` (${subtype})` : ''} for a renovation budget planner.
 
-List every distinct space on the plan. For each one:
+${total}
+
+List every distinct space on the plan, including small ones such as the A/C ledge, store, WC and yard. For each one:
 - type: choose the closest option from the allowed list. Use "Household shelter" for the bomb shelter (often marked HS). Use "Other" if nothing fits.
 - name: the label printed on the plan if there is one (for example "Bedroom 2"), otherwise a short label.
-- area_sqm: the floor area in square metres.
-  * If the plan prints dimensions (for example 3000 x 3500 mm, or 3.0m x 3.5m), calculate the area from them. Confidence "high".
-  * If the plan prints an area, use it. Convert sq ft to sqm by dividing by 10.764. Confidence "high".
-  * If only a total unit area or a scale bar is shown, estimate from proportions. Confidence "low".
-  * If there is no way to tell size, return null. Do not guess a number without any basis.
+- area_sqm and size_basis. Work in this order of preference:
+  1. If the plan prints the room's dimensions (for example 3000 x 3500 mm) or its area, use them. size_basis "printed". Convert sq ft to sqm by dividing by 10.764.
+  2. Otherwise, if a total area is known, measure how much of the drawn footprint each space takes up and give it that share of the total. Walls, door swings and corridors that are not part of any room also take up area, so the rooms together should come to somewhat less than the total, never more. size_basis "proportional".
+  3. If there are no dimensions and no total, estimate only if the drawing gives a sound basis such as a scale bar or standard furniture, otherwise return null. size_basis "guess" or "none".
+  Round to one decimal place.
 - confidence: how sure you are of both the room type and the size.
 
-total_area_sqm: the total unit area if printed on the plan, otherwise null.
-notes: briefly tell the homeowner anything they should check, such as unreadable labels or sizes that are estimates. Use British English.
+total_area_sqm: the total you used (the homeowner's figure if given, otherwise the printed total), or null.
+notes: one or two short sentences telling the homeowner how the sizes were worked out and anything they should check. Use British English. Do not use dashes as punctuation.
 
 If the image is not a floor plan, return an empty rooms list and say so in notes.`;
 }
@@ -124,6 +131,7 @@ module.exports = async function handler(req, res) {
   if (!apiKey) return res.status(500).json({ error: 'Floor plan reading is not configured' });
 
   const { mimeType, data, property, subtype } = req.body || {};
+  const unitSqm = Number(req.body?.unitSqm) > 10 && Number(req.body?.unitSqm) < 2000 ? Math.round(Number(req.body.unitSqm) * 10) / 10 : null;
   if (!ALLOWED_TYPES.includes(mimeType) || typeof data !== 'string' || !data) {
     return res.status(400).json({ error: 'Please upload a JPG, PNG or PDF file' });
   }
@@ -140,7 +148,7 @@ module.exports = async function handler(req, res) {
           role: 'user',
           parts: [
             { inline_data: { mime_type: mimeType, data } },
-            { text: buildPrompt(property, subtype) },
+            { text: buildPrompt(property, subtype, unitSqm) },
           ],
         }],
         generationConfig: {
@@ -184,6 +192,7 @@ module.exports = async function handler(req, res) {
       type: ROOM_TYPES.includes(r.type) ? r.type : 'Other',
       name: String(r.name || '').slice(0, 60),
       area_sqm: typeof r.area_sqm === 'number' && r.area_sqm > 0 && r.area_sqm < 500 ? r.area_sqm : null,
+      size_basis: SIZE_BASIS.includes(r.size_basis) ? r.size_basis : (typeof r.area_sqm === 'number' ? 'guess' : 'none'),
       confidence: ['high', 'medium', 'low'].includes(r.confidence) ? r.confidence : 'low',
     })) : [];
 

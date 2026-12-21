@@ -42,7 +42,7 @@ const FINISHES_FOR = {
 
 const ROOM_TYPES = [
   'Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom',
-  'Study', 'Balcony', 'Service yard', 'Household shelter', 'Store room', 'Utility room', 'Other',
+  'Study', 'Balcony', 'Service yard', 'Household shelter', 'Store room', 'Utility room', 'A/C ledge', 'Other',
 ];
 
 const API_URL = '/api/read-floorplan';
@@ -55,8 +55,10 @@ const SQFT_PER_SQM = 10.7639;
 
 const blank = () => ({
   property: null, subtype: null, finish: null, budget: '',
+  unitSize: '', unitMeasure: null,   // unitMeasure: 'sqft' | 'sqm'
+  readWithSqm: null,                  // unit size (sqm) used for the last AI read
   plan: null,            // { name, type, size }
-  rooms: [],             // { id, type, name, sqm, source: 'ai' | 'manual', confidence }
+  rooms: [],             // { id, type, name, sqm, source: 'ai' | 'manual', basis, confidence }
   aiNotes: '',
 });
 let state;
@@ -70,6 +72,11 @@ let status = { text: '', kind: '' };
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => 'S$' + Math.round(n).toLocaleString('en-SG');
+const unitSqm = () => {
+  const v = Number(state.unitSize);
+  if (!v) return null;
+  return Math.round((state.unitMeasure === 'sqm' ? v : v / SQFT_PER_SQM) * 10) / 10;
+};
 const uid = () => Math.random().toString(36).slice(2, 9);
 const fmtSize = (b) => (b > 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB');
 
@@ -139,11 +146,35 @@ function budgetPanel() {
   </section>`;
 }
 
+function unitSizePanel() {
+  const m = state.unitMeasure || (state.property === 'HDB' ? 'sqm' : 'sqft');
+  const other = unitSqm() ? (m === 'sqft' ? `About ${unitSqm()} sqm` : `About ${Math.round(unitSqm() * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft`) : '';
+  return `
+  <section class="panel">
+    <h2>Unit size <span class="optional">Recommended</span></h2>
+    <p class="panel-hint">You will find it on your sales brochure, option to purchase or HDB letter. Most floor plans do not print room sizes, so we use this to estimate the size of each room.</p>
+    <div class="unit-size">
+      <input type="text" inputmode="decimal" id="unit-size" class="input" placeholder="${m === 'sqft' ? 'e.g. 925' : 'e.g. 90'}" value="${esc(state.unitSize)}" aria-label="Unit size">
+      <div class="seg" role="group" aria-label="Unit of measurement">
+        <button type="button" class="${m === 'sqft' ? 'on' : ''}" data-action="measure" data-value="sqft" aria-pressed="${m === 'sqft'}">sq ft</button>
+        <button type="button" class="${m === 'sqm' ? 'on' : ''}" data-action="measure" data-value="sqm" aria-pressed="${m === 'sqm'}">sqm</button>
+      </div>
+      <span class="unit-convert" id="unit-convert">${other}</span>
+    </div>
+  </section>`;
+}
+
 function roomRow(r) {
   const sqft = r.sqm ? Math.round(r.sqm * SQFT_PER_SQM).toLocaleString('en-SG') + ' sq ft' : '';
-  const flag = r.source === 'ai'
-    ? `<span class="ai-flag ${r.confidence === 'low' ? 'low' : ''}">${r.confidence === 'low' ? 'AI estimate, please check' : 'Read from plan'}</span>`
-    : '';
+  const FLAGS = {
+    printed: ['', 'Read from plan'],
+    proportional: ['', 'Estimated from unit size'],
+    guess: ['low', 'AI estimate, please check'],
+    none: ['low', 'Size not shown, please add'],
+    edited: ['', 'Edited by you'],
+  };
+  const [cls, text] = FLAGS[r.basis] || FLAGS.guess;
+  const flag = r.source === 'ai' ? `<span class="ai-flag ${cls}">${text}</span>` : '';
   return `
   <div class="room-row" data-id="${r.id}">
     <select class="input" data-field="type" aria-label="Room type">
@@ -177,8 +208,9 @@ function roomsBlock() {
       ${state.rooms.map(roomRow).join('')}` : ''}
     <div class="rooms-foot">
       <button type="button" class="btn btn-small btn-outline" data-action="add-room">+ Add a room</button>
-      ${total ? `<span class="rooms-total">Total: ${total.toFixed(1)} sqm (${Math.round(total * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft)</span>` : ''}
+      ${total ? `<span class="rooms-total">Rooms add up to ${total.toFixed(1)} sqm${unitSqm() ? ` of your ${unitSqm()} sqm unit` : ` (${Math.round(total * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft)`}</span>` : ''}
     </div>
+    ${fromAi && planFile && unitSqm() !== state.readWithSqm ? '<p class="status warn">You have changed the unit size. Press "Read my floor plan again" to update the room sizes.</p>' : ''}
     ${state.aiNotes ? `<div class="ai-notes"><strong>Notes from the plan reader:</strong> ${esc(state.aiNotes)}</div>` : ''}
   </div>`;
 }
@@ -239,6 +271,7 @@ function renderSummary() {
     ['Home', p ? (s ? `${p.label}, ${s.label}` : p.label) : null],
     ['Current finishes', state.finish ? FINISHES[state.finish].label : null],
     ['Reference budget', state.budget ? money(state.budget) : null],
+    ['Unit size', unitSqm() ? `${unitSqm()} sqm (${Math.round(unitSqm() * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft)` : null],
     ['Floor plan', state.plan ? state.plan.name : null],
     ['Spaces', state.rooms.length ? `${state.rooms.length} room${state.rooms.length > 1 ? 's' : ''}${total ? `, ${total.toFixed(1)} sqm` : ''}` : null],
   ];
@@ -248,7 +281,7 @@ function renderSummary() {
 
 function render() {
   document.getElementById('app').innerHTML =
-    propertyPanel() + finishesPanel() + budgetPanel() + floorPlanPanel() + actionsBlock();
+    propertyPanel() + finishesPanel() + budgetPanel() + unitSizePanel() + floorPlanPanel() + actionsBlock();
   renderSummary();
 }
 
@@ -321,7 +354,7 @@ async function readPlan() {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, property: state.property, subtype: state.subtype }),
+      body: JSON.stringify({ ...payload, property: state.property, subtype: state.subtype, unitSqm: unitSqm() }),
     });
     if (res.status === 404) throw new Error('not-deployed');
     const data = await res.json().catch(() => ({}));
@@ -333,8 +366,10 @@ async function readPlan() {
       name: r.name || r.type || '',
       sqm: typeof r.area_sqm === 'number' && r.area_sqm > 0 ? Math.round(r.area_sqm * 10) / 10 : null,
       source: 'ai',
+      basis: r.size_basis || (typeof r.area_sqm === 'number' ? 'guess' : 'none'),
       confidence: r.confidence || 'medium',
     }));
+    state.readWithSqm = unitSqm();
     state.rooms = [...found, ...state.rooms.filter((r) => r.source !== 'ai')];
     state.aiNotes = data.notes || '';
     setStatus(found.length
@@ -362,12 +397,21 @@ app.addEventListener('click', (e) => {
   switch (action) {
     case 'property':
       if (state.property !== value) { state.property = value; state.subtype = null; state.finish = null; }
+      if (!state.unitSize) state.unitMeasure = value === 'HDB' ? 'sqm' : 'sqft';
       break;
     case 'subtype':
       state.subtype = value;
       if (!FINISHES_FOR[`${state.property}:${value}`].includes(state.finish)) state.finish = null;
       break;
     case 'finish': state.finish = value; break;
+    case 'measure':
+      // Convert the number already typed so the size itself does not change.
+      if (state.unitSize && state.unitMeasure && state.unitMeasure !== value) {
+        const v = Number(state.unitSize);
+        state.unitSize = String(Math.round((value === 'sqm' ? v / SQFT_PER_SQM : v * SQFT_PER_SQM) * (value === 'sqm' ? 10 : 1)) / (value === 'sqm' ? 10 : 1));
+      }
+      state.unitMeasure = value;
+      break;
     case 'remove-plan':
       if (planPreviewUrl) URL.revokeObjectURL(planPreviewUrl);
       planFile = null; planPreviewUrl = null; state.plan = null; state.rooms = []; state.aiNotes = ''; setStatus('');
@@ -398,12 +442,25 @@ app.addEventListener('input', (e) => {
     save(); renderSummary();
     return;
   }
+  if (e.target.id === 'unit-size') {
+    let v = e.target.value.replace(/[^\d.]/g, '');
+    v = v.replace(/(\..*)\./g, '$1').slice(0, 7);
+    e.target.value = v;
+    state.unitSize = v;
+    if (!state.unitMeasure) state.unitMeasure = state.property === 'HDB' ? 'sqm' : 'sqft';
+    const m = state.unitMeasure;
+    document.getElementById('unit-convert').textContent = unitSqm()
+      ? (m === 'sqft' ? `About ${unitSqm()} sqm` : `About ${Math.round(unitSqm() * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft`) : '';
+    save(); renderSummary();
+    return;
+  }
   const row = e.target.closest('.room-row');
   if (row && e.target.dataset.field) {
     const room = state.rooms.find((r) => r.id === row.dataset.id);
     if (!room) return;
     const f = e.target.dataset.field;
     room[f] = f === 'sqm' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value;
+    if (f === 'sqm') room.basis = 'edited';
     if (f === 'sqm') {
       row.querySelector('.sqft').textContent = room.sqm ? Math.round(room.sqm * SQFT_PER_SQM).toLocaleString('en-SG') + ' sq ft' : '';
     }
@@ -414,7 +471,7 @@ app.addEventListener('input', (e) => {
 // Re-render after a size edit finishes, to refresh the total.
 app.addEventListener('change', (e) => {
   if (e.target.type === 'file') { acceptFile(e.target.files[0]); return; }
-  if (e.target.dataset.field === 'sqm' || e.target.dataset.field === 'type') render();
+  if (e.target.dataset.field === 'sqm' || e.target.dataset.field === 'type' || e.target.id === 'unit-size') render();
 });
 
 // Drag and drop onto the upload area
