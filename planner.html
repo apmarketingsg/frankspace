@@ -66,15 +66,20 @@
       <div data-stage="email">
         <label for="login-email">Your email</label>
         <input type="email" id="login-email" class="input" autocomplete="email" placeholder="you@example.com" required>
-        <button type="button" class="btn" data-login="send">Email me a sign-in code</button>
+        <button type="button" class="btn" data-login="send">Email me a sign-in link</button>
         <p class="login-small">No password needed. New here? This creates your account.</p>
       </div>
       <div data-stage="code" hidden>
-        <p class="login-small">We sent a 6-digit code to <strong id="login-sent-to"></strong>. Type it below, or click the link in the email.</p>
-        <label for="login-code">Sign-in code</label>
-        <input type="text" id="login-code" class="input login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
-        <button type="button" class="btn" data-login="verify">Sign in</button>
-        <button type="button" class="link-btn" data-login="back">Use a different email or send a new code</button>
+        <p class="login-check">Check your inbox</p>
+        <p class="login-small">We sent a sign-in link to <strong id="login-sent-to"></strong>. Open the email <strong>on this device</strong> and click <strong>Sign in</strong>. The planner opens signed in, with your plan as you left it.</p>
+        <p class="login-small">Not there after a minute? Check your spam folder.</p>
+        <details class="login-code-box">
+          <summary>Got a 6-digit code instead?</summary>
+          <label for="login-code">Sign-in code</label>
+          <input type="text" id="login-code" class="input login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+          <button type="button" class="btn" data-login="verify">Sign in</button>
+        </details>
+        <button type="button" class="link-btn" data-login="back">Use a different email or send a new link</button>
       </div>
       <p class="login-status status" hidden></p>
       <p class="login-small muted">We use your email only to save your plan and contact you about your renovation.</p>

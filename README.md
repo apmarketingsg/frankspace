@@ -51,15 +51,15 @@ python3 -m http.server 8000
 
 ## Sign-in (Supabase)
 
-- Uploading a floor plan and opening "Your quote" need a free sign-in. Clients enter their email and get a 6-digit code (and a link).
+- Uploading a floor plan and opening "Your quote" need a free sign-in. Clients enter their email and click the sign-in link we send. A 6-digit code is also accepted once the email template includes it (needs custom SMTP, see below).
 - Supabase project: `frankspace` (Singapore). The project URL and publishable key are in `auth.js` and `api/_auth.js`. They are public by design; the database only lets a signed-in client read and save their own quotes.
 - Every quote a signed-in client opens is saved to the `quotes` table (email, reference, total, full plan, quote text). See it in Supabase: Table Editor, `quotes`.
 - The floor plan reader (`/api/read-floorplan`) refuses requests without a valid sign-in, so strangers cannot use your Gemini key.
 
 Before going live, in the Supabase dashboard:
 1. Authentication, URL Configuration: set Site URL to your live address and add it under Redirect URLs.
-2. Authentication, Emails: in the "Magic Link" and "Confirm signup" templates add the line `Your code: {{ .Token }}` so clients get a code as well as a link.
-3. Authentication, Emails, SMTP: connect your own email sender. Supabase's built-in sender allows only a few emails an hour.
+2. Authentication, Emails, SMTP: connect your own email sender. Supabase's built-in sender allows only a few emails an hour, and templates cannot be edited without it.
+3. Then, optionally, in the "Magic Link" and "Confirm signup" templates add `<p>Your sign-in code: <strong>{{ .Token }}</strong></p>` so clients also get a code.
 
 
 ## Prices (Supabase, private)

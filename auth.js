@@ -1,6 +1,7 @@
 /*
   Frank Space sign-in (Supabase Auth).
-  Clients sign in with their email: we send a 6-digit code (and a link) to their inbox.
+  Clients sign in with their email: we send a sign-in link (and a 6-digit code once the
+  email template includes {{ .Token }}, which needs custom SMTP in Supabase).
   The URL and publishable key below are public by design: they only allow what the
   database's row level security lets a signed-in client do (read and save their own quotes).
 */
@@ -84,7 +85,6 @@ const Auth = (() => {
     $('#login-sent-to').textContent = email;
     $('#login-code').value = '';
     show('code');
-    setTimeout(() => $('#login-code').focus(), 50);
   }
 
   async function verify() {
