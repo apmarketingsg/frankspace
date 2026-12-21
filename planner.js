@@ -60,6 +60,12 @@ const blank = () => ({
   plan: null,            // { name, type, size }
   rooms: [],             // { id, type, name, sqm, source: 'ai' | 'manual', basis, confidence }
   aiNotes: '',
+  step: 0,
+  reno: [], renoSeed: '',   // rooms chosen for renovation (step 2)
+  items: {},               // 'roomId|itemId' -> { on, grade, condition }
+  styles: {},              // roomId -> theme id
+  activeRoom: null,
+  quoteRef: null,
 });
 let state;
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') }; } catch { state = blank(); }
@@ -254,35 +260,445 @@ function floorPlanPanel() {
   </section>`;
 }
 
-function actionsBlock() {
-  const ready = state.property && state.subtype && state.finish;
+/* ---------- Steps 2 to 6 ---------- */
+
+const STEPS = [
+  ['Your home', "Let's start with your home.", 'Tell us what kind of home you have and what it is like today. This shapes the rooms, works and prices you will see next.'],
+  ['Rooms', 'Choose the rooms to renovate.', 'Tap each room you want us to work on. Spaces we cannot price online are priced after our site visit.'],
+  ['Scope of works', 'Choose the works, room by room.', 'Pick what you want done in each room and the quality level. Open any item to see exactly what is included.'],
+  ['Design & materials', 'Pick a look for each room.', 'Choose a design theme for each room. It guides our designer and does not change your estimate.'],
+  ['Budget allocation', 'See where your budget goes.', 'Here is how your plan spreads across your rooms, and how it compares with the budget you set.'],
+  ['Your quote', 'Your plan, all in one place.', 'Save or print your quote, then send it to us. We will call you to talk it through.'],
+];
+
+const step1Ready = () => Boolean(state.property && state.subtype && state.finish);
+const catOf = (room) => ROOM_CATEGORY[room.type] || null;
+const roomItems = (room) => CATALOGUE[catOf(room)] || [];
+const defaultCondition = () => ({ bare: 0, new: 1, good: 1, worn: 2 }[state.finish] ?? 0);
+const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+const swatch = (t) => `<span class="swatch" style="background:linear-gradient(135deg, ${t.colours[0]}, ${t.colours[1]})" aria-hidden="true"></span>`;
+
+// Rooms for step 2 come from the floor plan if one was read, otherwise a standard layout.
+function seedKey() {
+  return state.rooms.length ? 'plan:' + state.rooms.map((r) => `${r.id}/${r.type}/${r.name}`).join(',') : 'default:' + state.property;
+}
+function syncRenoRooms() {
+  const key = seedKey();
+  if (state.renoSeed === key && state.reno.length) return;
+  state.renoSeed = key;
+  if (state.rooms.length) {
+    state.reno = state.rooms.map((r) => ({
+      id: r.id, type: r.type, name: r.name || r.type, sqm: r.sqm, on: Boolean(ROOM_CATEGORY[r.type]),
+    }));
+  } else {
+    let bedroom = 1;
+    state.reno = (DEFAULT_ROOMS[state.property] || DEFAULT_ROOMS.HDB).map((type, i) => ({
+      id: 'd' + i, type, name: type === 'Bedroom' ? `Bedroom ${++bedroom}` : type, sqm: null,
+      on: ['Living & dining', 'Kitchen'].includes(type),
+    }));
+  }
+  save();
+}
+const chosenRooms = () => state.reno.filter((r) => r.on && catOf(r));
+const siteVisitRooms = () => state.reno.filter((r) => r.on && !catOf(r));
+
+const itemKey = (room, row) => room.id + '|' + row[0];
+function item(room, row) {
+  return state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
+}
+function setItem(roomId, itemId, key, val) {
+  const room = state.reno.find((r) => r.id === roomId);
+  const row = roomItems(room).find((x) => x[0] === itemId);
+  state.items[itemKey(room, row)] = { ...item(room, row), [key]: val };
+}
+function price(room, row, override = {}) {
+  const x = { ...item(room, row), ...override };
+  if (!x.on) return 0;
+  let p = row[2];
+  if (row[3] !== 'toggle' && x.grade === 'Premium') p *= PREMIUM_FACTOR;
+  if (row[3] === 'floor') p *= CONDITION_FACTOR[x.condition] ?? 1;
+  return Math.round(p);
+}
+const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, row), 0);
+const grandTotal = () => chosenRooms().reduce((a, r) => a + roomTotal(r), 0);
+const selectedItems = (room) => roomItems(room).filter((row) => item(room, row).on);
+const anyItems = () => chosenRooms().some((r) => selectedItems(r).length);
+
+function detailLines(room, row) {
+  const x = item(room, row);
+  const lines = [...row[4]];
+  if (['cab', 'counter', 'wardrobe', 'vanity', 'backsplash'].includes(row[0])) {
+    lines.splice(1, 0, 'Dismantle or hack and remove existing installations where required and permitted; dispose of debris');
+  }
+  if (row[3] === 'floor') {
+    lines.splice(1, 0, [
+      'Prepare bare or unfinished surface',
+      'Prepare existing finishes for overlay, subject to suitability',
+      'Hack and remove existing finishes; dispose of debris (where required and permitted)',
+    ][x.condition] || '');
+  }
+  return lines.filter(Boolean);
+}
+const detailList = (room, row) => `<ul class="subscopes">${detailLines(room, row).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+const itemLabel = (room, row) => {
+  const x = item(room, row);
+  const bits = [];
+  if (row[3] !== 'toggle') bits.push(x.grade);
+  if (row[3] === 'floor') bits.push(CONDITIONS[x.condition].toLowerCase());
+  return esc(row[1]) + (bits.length ? ` <span class="muted">(${esc(bits.join(', '))})</span>` : '');
+};
+
+function exclusions() {
+  const ex = [...BASE_EXCLUSIONS];
+  const has = (id) => chosenRooms().some((r) => roomItems(r).some((row) => row[0] === id && item(r, row).on));
+  if (has('sink')) ex.push('Purchase of kitchen sink and tap');
+  if (has('wc')) ex.push('Purchase of WC, basin, ready-made vanity set and taps');
+  if (has('shower')) ex.push('Purchase of shower fittings');
+  if (has('vanity')) ex.push('Purchase of basin and tap for custom vanity');
+  return ex;
+}
+const authority = () => (state.property === 'Condo' ? 'your condo management (MCST)' : 'HDB');
+
+/* Shared step navigation */
+function stepNav({ canContinue = true, note = '' } = {}) {
+  const last = state.step === STEPS.length - 1;
   return `
   <div class="planner-actions">
-    <p id="continue-note">${ready ? '' : 'Choose your home type and current finishes to continue.'}</p>
-    <button type="button" class="btn" data-action="continue" ${ready ? '' : 'disabled'}>Continue to rooms &rarr;</button>
+    ${state.step > 0 ? '<button type="button" class="btn btn-ghost" data-action="back">&larr; Back</button>' : ''}
+    <p class="nav-note">${note}</p>
+    ${last ? '' : `<button type="button" class="btn" data-action="next" ${canContinue ? '' : 'disabled'}>Continue to ${STEPS[state.step + 1][0].toLowerCase()} &rarr;</button>`}
   </div>`;
+}
+
+/* Step 2: Rooms */
+function roomCard(r) {
+  const cat = catOf(r);
+  const meta = [r.type !== r.name ? r.type : '', r.sqm ? `${r.sqm} sqm` : ''].filter(Boolean).join(' · ');
+  return `
+  <div class="room-card ${r.on ? 'selected' : ''}">
+    <button type="button" class="room-card-btn" data-action="reno-toggle" data-id="${r.id}" aria-pressed="${r.on}">
+      <span class="check" aria-hidden="true">${r.on ? '&#10003;' : ''}</span>
+      <strong>${esc(r.name)}</strong>
+      ${meta ? `<small>${esc(meta)}</small>` : ''}
+      <small class="${cat ? 'opt' : 'site'}">${cat ? `${CATALOGUE[cat].length} work options` : 'Priced after site visit'}</small>
+    </button>
+    <button type="button" class="room-remove" data-action="reno-remove" data-id="${r.id}" aria-label="Remove ${esc(r.name)}">&times;</button>
+  </div>`;
+}
+function roomsStep() {
+  syncRenoRooms();
+  const n = chosenRooms().length;
+  return `
+  <section class="panel">
+    <h2>Which rooms are we renovating?</h2>
+    <p class="panel-hint">${state.rooms.length ? 'These are the spaces from your floor plan.' : 'This is a typical layout for your home. Add or remove rooms so it matches yours.'} Tap a room to include it.</p>
+    <div class="room-cards">${state.reno.map(roomCard).join('')}</div>
+    <div class="add-room-row">
+      <select class="input" id="new-room-type" aria-label="Room type to add">${ROOM_TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
+      <button type="button" class="btn btn-small btn-outline" data-action="reno-add">+ Add room</button>
+    </div>
+  </section>
+  ${stepNav({ canContinue: n > 0, note: n ? '' : 'Choose at least one room we can price online.' })}`;
+}
+
+/* Step 3: Scope of works */
+function scopeStep() {
+  const rooms = chosenRooms();
+  if (!rooms.length) return `<section class="panel"><h2>No rooms chosen yet</h2><p class="panel-hint">Go back and choose at least one room.</p></section>${stepNav({ canContinue: false })}`;
+  if (!rooms.some((r) => r.id === state.activeRoom)) state.activeRoom = rooms[0].id;
+  const room = rooms.find((r) => r.id === state.activeRoom);
+  const idx = rooms.indexOf(room);
+  return `
+  <section class="panel">
+    <div class="room-tabs" role="tablist">
+      ${rooms.map((r) => `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''}" data-action="tab" data-id="${r.id}">${esc(r.name)}<span>${roomTotal(r) ? money(roomTotal(r)) : ''}</span></button>`).join('')}
+    </div>
+    <h2>${esc(room.name)}</h2>
+    <p class="panel-hint">Tick the works you want. Prices update as you go.</p>
+    ${roomItems(room).map((row) => {
+      const x = item(room, row);
+      return `
+      <div class="scope ${x.on ? 'on' : ''}">
+        <label class="scope-head">
+          <input type="checkbox" data-item="${row[0]}" data-room="${room.id}" ${x.on ? 'checked' : ''}>
+          <strong>${esc(row[1])}</strong>
+          <span class="scope-price">${x.on ? money(price(room, row)) : `from ${money(row[2] * (row[3] === 'floor' ? Math.min(...CONDITION_FACTOR) : 1))}`}</span>
+        </label>
+        ${x.on ? `
+        <div class="scope-controls">
+          ${row[3] !== 'toggle' ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
+          ${row[3] === 'floor' ? `<label>Existing condition<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${CONDITIONS.map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        </div>
+        <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
+      </div>`;
+    }).join('')}
+    <div class="room-total-line"><span>${esc(room.name)} total</span><strong>${money(roomTotal(room))}</strong></div>
+    ${idx < rooms.length - 1 ? `<button type="button" class="link-btn next-room" data-action="tab" data-id="${rooms[idx + 1].id}">Next room: ${esc(rooms[idx + 1].name)} &rarr;</button>` : ''}
+    <p class="notice">Works are subject to ${authority()} rules and checks on site. Electrical works, plumbing changes and other excluded items are assessed separately.</p>
+  </section>
+  ${stepNav({ canContinue: anyItems(), note: anyItems() ? '' : 'Tick at least one work item to continue.' })}`;
+}
+
+/* Step 4: Design & materials */
+function designStep() {
+  const rooms = chosenRooms();
+  return `
+  <section class="panel">
+    <h2>Choose a theme for each room</h2>
+    <p class="panel-hint">Not sure? Choose "Not sure yet" and our designer will go through options with you.</p>
+    <div class="apply-all">
+      <span>Same theme everywhere?</span>
+      <select class="input" id="theme-all" aria-label="Theme for all rooms">${THEMES.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
+      <button type="button" class="btn btn-small btn-outline" data-action="theme-all">Apply to all rooms</button>
+    </div>
+    <div class="theme-rows">
+      ${rooms.map((r) => {
+        const t = themeOf(state.styles[r.id]);
+        return `
+        <div class="theme-row">
+          ${swatch(t)}
+          <div class="theme-room">
+            <strong>${esc(r.name)}</strong>
+            <small>${esc(t.desc)}</small>
+          </div>
+          <select class="input" data-theme-room="${r.id}" aria-label="Theme for ${esc(r.name)}">
+            ${THEMES.map((x) => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+          </select>
+        </div>`;
+      }).join('')}
+    </div>
+  </section>
+  <section class="panel">
+    <h2>The themes at a glance</h2>
+    <div class="theme-gallery">
+      ${THEMES.filter((t) => t.id !== 'unsure').map((t) => `<div class="theme-card">${swatch(t)}<strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small></div>`).join('')}
+    </div>
+  </section>
+  ${stepNav()}`;
+}
+
+/* Step 5: Budget allocation */
+function budgetStep() {
+  const rooms = chosenRooms();
+  const total = grandTotal();
+  const b = Number(state.budget) || 0;
+  const scale = Math.max(total, b) || 1;
+  const diff = b - total;
+  const savings = [];
+  if (b && total > b) {
+    rooms.forEach((r) => selectedItems(r).forEach((row) => {
+      if (row[3] !== 'toggle' && item(r, row).grade === 'Premium') {
+        savings.push({ r, row, save: price(r, row) - price(r, row, { grade: 'Standard' }) });
+      }
+    }));
+    savings.sort((a, c) => c.save - a.save);
+  }
+  const site = siteVisitRooms();
+  return `
+  <section class="panel">
+    <div class="budget-head">
+      <div><p class="eyebrow">Your estimate</p><p class="big-total">${money(total)}</p></div>
+      <div class="budget-input">
+        <label for="budget">Your budget</label>
+        <div class="money-input"><span>S$</span><input type="text" inputmode="numeric" id="budget" placeholder="Add a budget" value="${b ? b.toLocaleString('en-SG') : ''}"></div>
+      </div>
+    </div>
+    ${b ? `
+    <div class="budget-bar" aria-hidden="true">
+      <div class="budget-fill ${total > b ? 'over' : ''}" style="width:${Math.min(100, (total / scale) * 100)}%"></div>
+      <div class="budget-mark" style="left:${(b / scale) * 100}%"></div>
+    </div>
+    <p class="budget-status ${total > b ? 'over' : 'under'}">${total > b
+      ? `${money(-diff)} over your budget of ${money(b)}.`
+      : `${money(diff)} left within your budget of ${money(b)}. We recommend keeping some of it aside for surprises found on site.`}</p>`
+    : '<p class="panel-hint">Add a budget above to see how your plan compares.</p>'}
+  </section>
+
+  <section class="panel">
+    <h2>How it splits across your rooms</h2>
+    <div class="alloc">
+      ${rooms.map((r) => {
+        const t = roomTotal(r);
+        return `
+        <div class="alloc-row">
+          <div class="alloc-label"><strong>${esc(r.name)}</strong><span>${money(t)}${total ? ` · ${Math.round((t / total) * 100)}%` : ''}</span></div>
+          <div class="alloc-bar"><div style="width:${(t / scale) * 100}%"></div></div>
+          ${selectedItems(r).length ? `<details><summary>${selectedItems(r).length} item${selectedItems(r).length > 1 ? 's' : ''}</summary>
+            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
+        </div>`;
+      }).join('')}
+    </div>
+    ${site.length ? `<p class="notice">Also on your list, priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
+  </section>
+
+  ${savings.length ? `
+  <section class="panel">
+    <h2>Ways to bring it back within budget</h2>
+    <p class="panel-hint">Switching these from Premium to Standard saves the most. You can always change your mind.</p>
+    <ul class="savings">
+      ${savings.slice(0, 5).map((s) => `<li><span>${esc(s.r.name)}: ${esc(s.row[1])}</span><span class="save">Save ${money(s.save)}</span><button type="button" class="btn btn-small btn-outline" data-action="downgrade" data-room="${s.r.id}" data-item="${s.row[0]}">Switch to Standard</button></li>`).join('')}
+    </ul>
+  </section>` : ''}
+
+  <section class="panel">
+    <details><summary>Not included in this estimate</summary><ul class="subscopes">${exclusions().map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>
+  </section>
+  ${stepNav({ canContinue: anyItems() })}`;
+}
+
+/* Step 6: Your quote */
+function makeRef() {
+  const d = new Date();
+  const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const rand = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  return `FS-${ymd}-${rand}`;
+}
+const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const homeLabel = () => {
+  const p = PROPERTY[state.property];
+  const s = p && p.subtypes.find((x) => x.id === state.subtype);
+  return p ? `${p.label}${s ? ', ' + s.label : ''}` : '';
+};
+const contactSet = (v) => v && !/^\[.*\]$/.test(v);
+
+function quoteStep() {
+  if (!state.quoteRef) { state.quoteRef = makeRef(); save(); }
+  const rooms = chosenRooms().filter((r) => selectedItems(r).length);
+  const b = Number(state.budget) || 0;
+  const total = grandTotal();
+  const site = siteVisitRooms();
+  return `
+  <article class="quote" id="quote">
+    <header class="quote-head">
+      <div><span class="logo">Frank<span>Space</span></span><p class="quote-tag">Just being Frank, from start to finish.</p></div>
+      <div class="quote-meta"><strong>Preliminary quote</strong><span>Ref ${esc(state.quoteRef)}</span><span>${today()}</span></div>
+    </header>
+    <dl class="quote-facts">
+      <div><dt>Home</dt><dd>${esc(homeLabel())}</dd></div>
+      ${unitSqm() ? `<div><dt>Unit size</dt><dd>${unitSqm()} sqm (${Math.round(unitSqm() * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft)</dd></div>` : ''}
+      <div><dt>Current finishes</dt><dd>${esc(FINISHES[state.finish]?.label || '')}</dd></div>
+      ${b ? `<div><dt>Your budget</dt><dd>${money(b)}</dd></div>` : ''}
+    </dl>
+    ${rooms.map((r) => `
+      <section class="quote-room">
+        <div class="quote-room-head"><h3>${esc(r.name)}</h3><strong>${money(roomTotal(r))}</strong></div>
+        <p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>
+        ${selectedItems(r).map((row) => `
+          <div class="quote-item">
+            <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></div>
+            ${detailList(r, row)}
+          </div>`).join('')}
+      </section>`).join('')}
+    ${site.length ? `<p class="notice">Priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
+    <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
+    ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
+    <h3>Not included</h3>
+    <ul class="subscopes">${exclusions().map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p class="quote-small">This is a preliminary estimate, not a binding quotation. Final prices depend on a site visit, measurements, agreed specifications and ${authority()} requirements. Nothing will be added to your final bill without your written approval.</p>
+    ${contactSet(CONTACT.phone) || contactSet(CONTACT.email) ? `<p class="quote-small">Frank Space${contactSet(CONTACT.phone) ? ' · ' + esc(CONTACT.phone) : ''}${contactSet(CONTACT.email) ? ' · ' + esc(CONTACT.email) : ''}</p>` : ''}
+  </article>
+
+  <section class="panel no-print">
+    <h2>What happens next</h2>
+    <p class="panel-hint">Send us your quote and we will call you to go through it, answer questions and arrange a site visit. Quote reference <strong>${esc(state.quoteRef)}</strong>.</p>
+    <div class="quote-actions">
+      <button type="button" class="btn" data-action="email" ${contactSet(CONTACT.email) ? '' : 'disabled title="Contact email not set yet"'}>Email my quote to Frank Space</button>
+      <button type="button" class="btn btn-outline" data-action="print">Print or save as PDF</button>
+      ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
+    </div>
+    <p class="status info" id="email-status" role="status"></p>
+    <textarea class="input email-fallback" id="email-fallback" rows="8" readonly hidden aria-label="Quote text to copy"></textarea>
+  </section>
+  ${stepNav()}`;
+}
+
+function quoteText() {
+  const L = [`Frank Space preliminary quote ${state.quoteRef} (${today()})`, `Home: ${homeLabel()}`];
+  if (unitSqm()) L.push(`Unit size: ${unitSqm()} sqm`);
+  if (Number(state.budget)) L.push(`My budget: ${money(state.budget)}`);
+  chosenRooms().filter((r) => selectedItems(r).length).forEach((r) => {
+    L.push('', `${r.name} (${themeOf(state.styles[r.id]).name}): ${money(roomTotal(r))}`);
+    selectedItems(r).forEach((row) => {
+      const x = item(r, row);
+      L.push(`- ${row[1]}${row[3] !== 'toggle' ? ', ' + x.grade : ''}${row[3] === 'floor' ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}: ${money(price(r, row))}`);
+    });
+  });
+  const site = siteVisitRooms();
+  if (site.length) L.push('', `Priced after site visit: ${site.map((r) => r.name).join(', ')}`);
+  L.push('', `Total estimate: ${money(grandTotal())}`, '', 'My name:', 'My mobile number:', 'Best time to call:');
+  return L.join('\n');
+}
+
+function emailQuote() {
+  const body = quoteText();
+  const subject = `My renovation quote ${state.quoteRef}`;
+  let uri = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const statusEl = document.getElementById('email-status');
+  const fallback = document.getElementById('email-fallback');
+  if (uri.length > 1800) {
+    // Long bodies get cut off by some email apps: open a short draft and offer the full text to copy.
+    uri = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('Please find my quote below.\n\n')}`;
+    fallback.value = body;
+    fallback.hidden = false;
+    statusEl.textContent = 'Your quote is long, so please copy the text below and paste it into the email.';
+  } else {
+    statusEl.textContent = 'Your email app should open with the quote filled in. Add your name and mobile number, then press send.';
+  }
+  window.location.href = uri;
+}
+
+/* ---------- Page frame ---------- */
+
+function renderSteps() {
+  document.getElementById('steps').innerHTML = STEPS.map(([name], i) => {
+    const can = i === 0 || step1Ready();
+    return `<li class="${i === state.step ? 'current' : i < state.step ? 'done' : ''}">
+      <button type="button" data-action="goto" data-step="${i}" ${can ? '' : 'disabled'} ${i === state.step ? 'aria-current="step"' : ''}><span>${i < state.step ? '&#10003;' : i + 1}</span>${name}</button></li>`;
+  }).join('');
+  document.getElementById('step-title').textContent = STEPS[state.step][1];
+  document.getElementById('step-lead').textContent = STEPS[state.step][2];
 }
 
 function renderSummary() {
   const p = state.property ? PROPERTY[state.property] : null;
   const s = p && state.subtype ? p.subtypes.find((x) => x.id === state.subtype) : null;
-  const total = state.rooms.reduce((a, r) => a + (Number(r.sqm) || 0), 0);
+  const total = grandTotal();
+  const b = Number(state.budget) || 0;
+  const chosen = state.reno.filter((r) => r.on);
   const rows = [
     ['Home', p ? (s ? `${p.label}, ${s.label}` : p.label) : null],
     ['Current finishes', state.finish ? FINISHES[state.finish].label : null],
-    ['Reference budget', state.budget ? money(state.budget) : null],
     ['Unit size', unitSqm() ? `${unitSqm()} sqm (${Math.round(unitSqm() * SQFT_PER_SQM).toLocaleString('en-SG')} sq ft)` : null],
     ['Floor plan', state.plan ? state.plan.name : null],
-    ['Spaces', state.rooms.length ? `${state.rooms.length} room${state.rooms.length > 1 ? 's' : ''}${total ? `, ${total.toFixed(1)} sqm` : ''}` : null],
+    ['Rooms to renovate', state.step > 0 && chosen.length ? chosen.map((r) => r.name).join(', ') : null],
+    ['Reference budget', b ? money(b) : null],
   ];
-  document.getElementById('summary').innerHTML = rows.map(([k, v]) =>
+  const estimate = state.step > 0 ? `
+    <div class="summary-estimate">
+      <dt>Running estimate</dt><dd>${money(total)}</dd>
+      ${b && total ? `<p class="${total > b ? 'over' : 'under'}">${total > b ? `${money(total - b)} over budget` : `${money(b - total)} left in budget`}</p>` : ''}
+    </div>` : '';
+  document.getElementById('summary').innerHTML = estimate + rows.map(([k, v]) =>
     `<div><dt>${k}</dt><dd class="${v ? '' : 'empty'}">${v ? esc(v) : 'Not set yet'}</dd></div>`).join('');
 }
 
 function render() {
-  document.getElementById('app').innerHTML =
-    propertyPanel() + finishesPanel() + budgetPanel() + unitSizePanel() + floorPlanPanel() + actionsBlock();
+  const s = state.step;
+  document.getElementById('app').innerHTML = [
+    () => propertyPanel() + finishesPanel() + budgetPanel() + unitSizePanel() + floorPlanPanel()
+      + stepNav({ canContinue: step1Ready(), note: step1Ready() ? '' : 'Choose your home type and current finishes to continue.' }),
+    roomsStep, scopeStep, designStep, budgetStep, quoteStep,
+  ][s]();
+  renderSteps();
   renderSummary();
+}
+
+function goTo(n) {
+  if (n < 0 || n >= STEPS.length || (n > 0 && !step1Ready())) return;
+  if (n >= 1) syncRenoRooms();
+  state.step = n;
+  save(); render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* ---------- Floor plan handling ---------- */
@@ -425,9 +841,37 @@ app.addEventListener('click', (e) => {
       state.rooms = state.rooms.filter((r) => r.id !== id);
       break;
     }
-    case 'continue':
-      document.getElementById('continue-note').textContent = 'Step 2, choosing rooms, is the next part we are building.';
+    case 'next': goTo(state.step + 1); return;
+    case 'back': goTo(state.step - 1); return;
+    case 'reno-toggle': {
+      const r = state.reno.find((x) => x.id === el.dataset.id);
+      if (r) r.on = !r.on;
+      break;
+    }
+    case 'reno-remove':
+      state.reno = state.reno.filter((x) => x.id !== el.dataset.id);
+      break;
+    case 'reno-add': {
+      const type = document.getElementById('new-room-type').value;
+      const same = state.reno.filter((x) => x.type === type).length;
+      state.reno.push({ id: uid(), type, name: same ? `${type} ${same + 1}` : type, sqm: null, on: true });
+      break;
+    }
+    case 'tab':
+      state.activeRoom = el.dataset.id;
+      save(); render();
+      document.querySelector('.room-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
+    case 'theme-all': {
+      const t = document.getElementById('theme-all').value;
+      chosenRooms().forEach((r) => { state.styles[r.id] = t; });
+      break;
+    }
+    case 'downgrade':
+      setItem(el.dataset.room, el.dataset.item, 'grade', 'Standard');
+      break;
+    case 'print': window.print(); return;
+    case 'email': emailQuote(); return;
     default: return;
   }
   save(); render();
@@ -470,7 +914,15 @@ app.addEventListener('input', (e) => {
 
 // Re-render after a size edit finishes, to refresh the total.
 app.addEventListener('change', (e) => {
-  if (e.target.type === 'file') { acceptFile(e.target.files[0]); return; }
+  const t = e.target;
+  if (t.type === 'file') { acceptFile(t.files[0]); return; }
+  if (t.dataset.item && t.dataset.room) {
+    if (t.type === 'checkbox') setItem(t.dataset.room, t.dataset.item, 'on', t.checked);
+    else setItem(t.dataset.room, t.dataset.item, t.dataset.key, t.dataset.key === 'condition' ? Number(t.value) : t.value);
+    save(); render(); return;
+  }
+  if (t.dataset.themeRoom) { state.styles[t.dataset.themeRoom] = t.value; save(); render(); return; }
+  if (t.id === 'budget' && state.step > 0) { render(); return; }
   if (e.target.dataset.field === 'sqm' || e.target.dataset.field === 'type' || e.target.id === 'unit-size') render();
 });
 
@@ -489,6 +941,14 @@ app.addEventListener('drop', (e) => {
   e.preventDefault();
   acceptFile(e.dataTransfer.files[0]);
 });
+
+document.getElementById('steps').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-action="goto"]');
+  if (b && !b.disabled) goTo(Number(b.dataset.step));
+});
+
+// Open every "What is included" section so the printed quote is complete.
+window.addEventListener('beforeprint', () => document.querySelectorAll('#quote details').forEach((d) => { d.open = true; }));
 
 document.getElementById('reset').addEventListener('click', () => {
   if (!confirm('Clear your answers and start again?')) return;

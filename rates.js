@@ -1,0 +1,113 @@
+'use strict';
+/*
+  Frank Space planner: rates, themes and contact details.
+
+  Everything a non-developer may need to change lives in this file.
+  The prices below are the ILLUSTRATIVE demo rates from the original HDB
+  renovation prototype. Replace them with Frank Space's own rate card
+  before going live.
+*/
+
+// Contact details used on the quote page. Replace both placeholders.
+const CONTACT = {
+  phone: '[PHONE]',   // shown on the quote, e.g. '+65 6123 4567'
+  email: '[EMAIL]',   // quotes are emailed here, e.g. 'enquiries@frankspace.sg'
+};
+
+// Pricing adjustments
+const PREMIUM_FACTOR = 1.4;   // Premium quality level, applied to 'grade' and 'floor' items
+const CONDITIONS = ['Bare / unfinished surface', 'Existing finish: overlay', 'Existing finish: hack and replace'];
+const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to 'floor' items
+
+/*
+  Work items per room category.
+  Each item: [id, name, base price S$, kind, included scope]
+  kind: 'grade' = Standard/Premium choice, 'floor' = grade plus existing condition, 'toggle' = fixed price
+*/
+const PAINT = ['Surface preparation and protection', 'Supply of selected paint and consumables', 'Painting of agreed wall and ceiling surfaces', 'Touch-ups and clean-up'];
+const FLOOR = ['Site protection and preparation', 'Selected floor finish and consumables', 'Laying or installation, and finishing', 'Debris removal where applicable'];
+const WARDROBE = ['Site measurement', 'Supply of selected cabinet materials and standard hardware', 'Wardrobe fabrication', 'Delivery, installation and adjustment'];
+const DOOR = ['Removal of existing door where required', 'Installation of replacement door and standard hardware', 'Alignment and finishing'];
+const WC = ['Removal of existing fixtures where applicable', 'Installation of customer-supplied WC and basin, or ready-made vanity and basin set', 'Basic connection to existing plumbing points', 'Leak and function testing; fixture purchase excluded'];
+const SHOWER = ['Removal of existing shower fittings where applicable', 'Installation of customer-supplied shower fittings', 'Basic connection to existing plumbing points', 'Leak and function testing; fittings purchase excluded'];
+const VANITY = ['Site measurement', 'Selection of cabinet colours and finishes', 'Supply of selected cabinetry materials and standard hardware', 'Custom fabrication and installation', 'Basin and tap purchase excluded'];
+const BATH_TILES = ['Protection and preparation of floor and wall surfaces', 'Supply of selected tiles and consumables', 'Installation, grouting and finishing', 'Waterproofing where required and permitted', 'Debris removal where applicable'];
+
+const CATALOGUE = {
+  living: [
+    ['paint', 'Painting', 850, 'grade', PAINT],
+    ['floor', 'Flooring', 3200, 'floor', FLOOR],
+  ],
+  master: [
+    ['paint', 'Painting', 650, 'grade', PAINT],
+    ['floor', 'Flooring', 1800, 'floor', FLOOR],
+    ['wardrobe', 'Wardrobe', 3600, 'grade', WARDROBE],
+    ['door', 'Door replacement', 750, 'toggle', DOOR],
+  ],
+  common: [
+    ['paint', 'Painting', 600, 'grade', PAINT],
+    ['floor', 'Flooring', 1600, 'floor', FLOOR],
+    ['wardrobe', 'Wardrobe', 2900, 'grade', WARDROBE],
+    ['door', 'Door replacement', 750, 'toggle', DOOR],
+  ],
+  kitchen: [
+    ['cab', 'Kitchen cabinets', 6200, 'grade', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments']],
+    ['counter', 'Countertop', 2300, 'grade', ['Site measurement and templating', 'Supply of selected countertop material', 'Cutting and fabrication', 'Installation, sealing and finishing']],
+    ['backsplash', 'Backsplash', 1000, 'toggle', ['Surface preparation', 'Supply of selected backsplash finish', 'Installation, grouting or sealing and finishing']],
+    ['floor', 'Flooring', 1800, 'floor', [...FLOOR, 'Waterproofing if required following site assessment']],
+    ['sink', 'Kitchen sink installation (labour only)', 420, 'toggle', ['Removal of existing sink where applicable', 'Installation of customer-supplied kitchen sink', 'Basic connection to existing supply and waste points', 'Testing for leaks; sink and tap purchase excluded']],
+    ['paint', 'Painting', 700, 'grade', PAINT],
+  ],
+  bath: [
+    ['wc', 'WC and basin installation (labour only)', 600, 'toggle', WC],
+    ['shower', 'Shower fittings installation (labour only)', 320, 'toggle', SHOWER],
+    ['vanity', 'Custom vanity cabinet', 1300, 'grade', VANITY],
+    ['tiles', 'Floor and wall finishes', 3800, 'floor', BATH_TILES],
+  ],
+};
+
+// Which work list each room type uses. Types not listed are quoted after the site visit.
+const ROOM_CATEGORY = {
+  'Living & dining': 'living',
+  'Master bedroom': 'master',
+  'Bedroom': 'common',
+  'Study': 'common',
+  'Kitchen': 'kitchen',
+  'Master bathroom': 'bath',
+  'Bathroom': 'bath',
+};
+
+// Rooms offered when no floor plan was read
+const DEFAULT_ROOMS = {
+  HDB: ['Living & dining', 'Master bedroom', 'Bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom'],
+  Condo: ['Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom'],
+};
+
+// Design themes. Swatch colours are placeholders until real project photos are added.
+const THEMES = [
+  { id: 'unsure', name: 'Not sure yet', desc: 'Our designer will suggest options with you.', colours: ['#e9e4da', '#c9c1b3'] },
+  { id: 'modern', name: 'Modern', desc: 'Clean lines, neutral colours, sleek and practical.', colours: ['#d8d8d6', '#4a4f57'] },
+  { id: 'minimalist', name: 'Minimalist', desc: 'Fewer things, hidden storage, calm open space.', colours: ['#f4f3ef', '#bdbab3'] },
+  { id: 'scandi', name: 'Scandinavian', desc: 'Light woods, white walls, cosy textiles.', colours: ['#f1ece2', '#b9a58a'] },
+  { id: 'japandi', name: 'Japandi', desc: 'Japanese calm meets Scandi warmth. Natural materials, low furniture.', colours: ['#e6dccb', '#7d6a55'] },
+  { id: 'natural', name: 'Natural minimal', desc: 'Pale wood, white and beige, simple and functional.', colours: ['#f3ede2', '#d2bd9c'] },
+  { id: 'industrial', name: 'Industrial', desc: 'Cement screed, exposed brick, black metal.', colours: ['#a19d97', '#3b3a39'] },
+  { id: 'contemporary', name: 'Contemporary', desc: 'Current trends, curved forms, statement lighting.', colours: ['#e7e2dc', '#8e7f75'] },
+  { id: 'luxury', name: 'Modern luxury', desc: 'Marble, brass accents, a hotel-like finish.', colours: ['#efeae4', '#b08d57'] },
+  { id: 'midcentury', name: 'Mid-century modern', desc: 'Walnut, 1950s shapes, bold accent colours.', colours: ['#d9a45b', '#5a3b2a'] },
+  { id: 'wabisabi', name: 'Wabi-sabi', desc: 'Textured walls, earthy tones, imperfect and handmade.', colours: ['#d9cdbd', '#8c7867'] },
+];
+
+// Always excluded, plus extra lines added in planner.js based on selections
+const BASE_EXCLUSIONS = [
+  'Electrical works and lighting',
+  'Air-conditioning',
+  'False ceilings and feature walls',
+  'Structural changes and wall demolition',
+  'Plumbing alterations and relocation of pipework',
+  'Spaces marked "priced after site visit", such as the service yard or balcony',
+  'Bathroom shower screens',
+  'Appliances and appliance installation',
+  'Loose furniture and decor',
+  'Works not selected in this plan',
+];

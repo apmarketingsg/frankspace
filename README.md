@@ -11,7 +11,9 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `styles.css`: styling, palette taken from the brand graphics (navy, coral, mustard)
 - `script.js`: mobile menu, stage tracker, scroll reveals
 - `assets/`: the journey map and three-approaches graphics
-- `planner.html`, `planner.css`, `planner.js`: the budget planner (step 1 of 6 built so far)
+- `planner.html`, `planner.css`, `planner.js`: the six-step budget planner (home, rooms, scope of works, design themes, budget allocation, quote). Served at `/planner`.
+- `rates.js`: **edit this to change prices, work items, design themes and contact details.** The prices in it are the illustrative demo rates from the original prototype, not Frank Space's rate card.
+- `vercel.json`: turns on clean addresses, so `/planner.html` is served as `/planner`.
 - `api/read-floorplan.js`: Vercel serverless function that sends an uploaded floor plan to Gemini and returns the rooms and sizes it finds
 
 ## Deploying on Vercel, with Gemini floor plan reading
@@ -41,6 +43,7 @@ python3 -m http.server 8000
 
 ## Before going live
 
-- **Contact details:** in `index.html`, replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
+- **Contact details:** set `CONTACT` in `rates.js` (used on the quote page; the email button stays disabled until it is set), and in `index.html` replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
+- **Rate card:** replace the illustrative prices in `rates.js` with real ones.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.

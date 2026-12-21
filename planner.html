@@ -26,25 +26,18 @@
   <main class="planner container">
     <div class="planner-intro">
       <p class="eyebrow">Budget planner</p>
-      <h1>Let's start with your home.</h1>
-      <p class="lead">Tell us what kind of home you have and what it is like today. This shapes the rooms, works and prices you will see in the next steps.</p>
+      <h1 id="step-title">Let's start with your home.</h1>
+      <p class="lead" id="step-lead">Tell us what kind of home you have and what it is like today.</p>
     </div>
 
-    <ol class="planner-steps" aria-label="Planner steps">
-      <li class="current" aria-current="step"><span>1</span>Your home</li>
-      <li><span>2</span>Rooms</li>
-      <li><span>3</span>Scope of works</li>
-      <li><span>4</span>Design &amp; materials</li>
-      <li><span>5</span>Budget allocation</li>
-      <li><span>6</span>Your quote</li>
-    </ol>
+    <ol class="planner-steps" id="steps" aria-label="Planner steps"></ol>
 
     <div class="planner-layout">
       <div class="planner-main" id="app"></div>
 
-      <aside class="planner-summary" aria-label="Your home so far">
+      <aside class="planner-summary" aria-label="Your plan so far">
         <div class="summary-card">
-          <p class="eyebrow">Your home so far</p>
+          <p class="eyebrow">Your plan so far</p>
           <dl id="summary"></dl>
         </div>
         <p class="summary-note">Your answers stay in this browser until you ask for a quote. Floor plans are sent only when you press "Read my floor plan".</p>
@@ -52,6 +45,7 @@
     </div>
   </main>
 
+  <script src="rates.js"></script>
   <script src="planner.js"></script>
 </body>
 </html>
