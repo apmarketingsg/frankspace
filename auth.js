@@ -112,6 +112,16 @@ const Auth = (() => {
   });
   dlg.addEventListener('cancel', () => finish(false));
 
+  // Arrived from an email link that failed (expired, already used, or opened by an email scanner).
+  const hashParams = new URLSearchParams(location.hash.slice(1));
+  if (hashParams.get('error_code') || hashParams.get('error')) {
+    history.replaceState(null, '', location.pathname + location.search);
+    setTimeout(() => {
+      open('header');
+      show('email', 'That sign-in link has expired or was already used. Please enter your email again for a fresh link, and open only the newest email.', 'warn');
+    }, 300);
+  }
+
   /* ---------- Public ---------- */
   return {
     ready,
