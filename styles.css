@@ -74,22 +74,8 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 .hero { padding: clamp(3rem, 8vw, 6.5rem) 0; }
 .hero-inner { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3rem; align-items: center; }
 .hero-actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 2rem; }
-.hero-card {
-  background: var(--navy); color: #fff; border-radius: 22px; padding: 2rem;
-  box-shadow: var(--shadow); position: relative; overflow: hidden;
-}
-.hero-card::after {
-  content: ""; position: absolute; right: -60px; bottom: -60px; width: 180px; height: 180px;
-  border-radius: 50%; background: var(--mustard); opacity: 0.25;
-}
-.hero-card-title { font-family: var(--serif); font-size: 1.25rem; margin: 0 0 1.2rem; }
-.hero-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.hero-steps li { display: flex; align-items: center; gap: 0.8rem; font-weight: 500; }
-.hero-steps span {
-  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.4); font-size: 0.85rem; flex-shrink: 0;
-}
-.hero-steps li:nth-child(odd) span { border-color: var(--coral); }
+.hero-photo { margin: 0; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); aspect-ratio: 4 / 5; }
+.hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
 
 /* Pillars */
 .approach { padding: clamp(3rem, 7vw, 5.5rem) 0; background: var(--paper); }
@@ -204,6 +190,7 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 /* Responsive */
 @media (max-width: 960px) {
   .hero-inner, .contact-inner { grid-template-columns: 1fr; }
+  .hero-photo { aspect-ratio: 4 / 3; }
   .pillars { grid-template-columns: 1fr; }
   .journey-layout { grid-template-columns: 1fr; gap: 1.5rem; }
   .journey-nav {

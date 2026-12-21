@@ -10,7 +10,7 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `index.html`: the page (hero, three promises, six-stage journey, overview graphics, contact section)
 - `styles.css`: styling, palette taken from the brand graphics (navy, coral, mustard)
 - `script.js`: mobile menu, stage tracker, scroll reveals
-- `assets/`: theme photos for the planner
+- `assets/`: hero photo (hero-640 and hero-1000, WebP with JPEG fallback) and theme photos for the planner
 - `planner.html`, `planner.css`, `planner.js`: the six-step budget planner (home, rooms, scope of works, design themes, budget allocation, quote). Served at `/planner`.
 - `rates.js`: **edit this to change prices, work items, design themes and contact details.** The prices in it are the illustrative demo rates from the original prototype, not Frank Space's rate card.
 - `vercel.json`: turns on clean addresses, so `/planner.html` is served as `/planner`.
