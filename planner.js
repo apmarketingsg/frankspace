@@ -789,7 +789,7 @@ function quoteStep() {
       <button type="button" class="btn" data-action="submit-quote" ${state.submitted === submitKey() ? 'disabled' : ''}>${state.submitted === submitKey() ? 'Submitted to Frank Space' : 'Submit to Frank Space for discount'}</button>
       ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
     </div>
-    <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and we will call you soon.' : ''}</p>
+    <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.' : ''}</p>
     <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
   </section>
   ${stepNav()}`;
@@ -867,7 +867,7 @@ async function submitQuote(btn) {
     state.submitted = submitKey();
     save();
     btn.textContent = 'Submitted to Frank Space';
-    show('Thank you. Your quote is with our team and we will call you soon.', 'ok');
+    show(`Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.${out.copySent ? ` A copy is on its way to ${Auth.user.email}.` : ''}`, 'ok');
   } catch (e) {
     btn.disabled = false;
     btn.textContent = 'Submit to Frank Space for discount';

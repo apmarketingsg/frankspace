@@ -4,11 +4,14 @@
 //   1. checks the sign-in and looks up the client's name and phone from their account,
 //   2. works out the total again from the private rate card, so an edited page cannot fake a price,
 //   3. records the submission, and
-//   4. emails Frank Space (Resend) with the client's details and the PDF attached.
+//   4. emails Frank Space (Resend) with the client's details and the PDF attached, and
+//   5. emails the client a copy of their quote with a short thank-you.
 // Secrets (Supabase dashboard, Edge Functions, Secrets):
 //   RESEND_API_KEY      Resend API key
 //   QUOTE_TO_EMAIL      where submissions are sent
-//   QUOTE_FROM_EMAIL    optional sender, e.g. "Frank Space <quotes@yourdomain.sg>" once your domain is verified in Resend
+//   QUOTE_FROM_EMAIL    sender, e.g. "Frank Space <quotes@yourdomain.sg>", once your domain is verified in Resend.
+//                       Needed for the client's copy: without a verified domain Resend only delivers to your own address.
+//   QUOTE_REPLY_TO      optional address clients reach when they reply (defaults to QUOTE_TO_EMAIL)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { priceAll } from './price_core.js';
 
@@ -29,6 +32,19 @@ const MAX_PER_HOUR = 5;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const money = (n: number | null) => (n == null ? 'not available' : 'S$' + Math.round(n).toLocaleString('en-SG'));
+
+async function sendEmail(key: string, msg: Record<string, unknown>) {
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg),
+    });
+    return res.ok ? null : `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
+  } catch (e) {
+    return `Resend unreachable: ${String(e).slice(0, 200)}`;
+  }
+}
 
 async function rateCardTotal(items: Record<string, { on?: boolean }>) {
   const [ri, rs] = await Promise.all([
@@ -120,27 +136,58 @@ Deno.serve(async (req) => {
       </table>
       ${body.text ? `<h3>Quote summary</h3><pre style="font-family:inherit;white-space:pre-wrap">${esc(String(body.text).slice(0, 20000))}</pre>` : ''}
       <p style="color:#777">Reply to this email to answer the client directly.</p>`;
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from,
-          to: to.split(',').map((x) => x.trim()).filter(Boolean),
-          reply_to: email || undefined,
-          subject: `Discount request ${ref}: ${name || email}, ${money(clientTotal)}`,
-          html,
-          attachments: [{ filename: `Frank-Space-quote-${ref}.pdf`, content: pdf }],
-        }),
-      });
-      if (!res.ok) emailError = `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
-    } catch (e) {
-      emailError = `Resend unreachable: ${String(e).slice(0, 200)}`;
-    }
+    emailError = await sendEmail(key, {
+      from,
+      to: to.split(',').map((x) => x.trim()).filter(Boolean),
+      reply_to: email || undefined,
+      subject: `Discount request ${ref}: ${name || email}, ${money(clientTotal)}`,
+      html,
+      attachments: [{ filename: `Frank-Space-quote-${ref}.pdf`, content: pdf }],
+    });
   }
-  if (row) await db.from('quote_submissions').update({ emailed: !emailError, email_error: emailError }).eq('id', row.id);
-  if (emailError) console.error('submit-quote', ref, emailError);
+
+  // 5. The client's copy.
+  let clientError: string | null = null;
+  if (!key) {
+    clientError = 'Email not set up (RESEND_API_KEY missing)';
+  } else if (!email) {
+    clientError = 'No client email';
+  } else {
+    const first = (name || '').split(' ')[0];
+    const replyTo = Deno.env.get('QUOTE_REPLY_TO') || (to || '').split(',')[0].trim() || undefined;
+    const clientHtml = `
+      <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1d2640;max-width:560px">
+        <p style="font-size:20px;font-weight:bold;margin:0 0 16px">Frank<span style="color:#e0674a">Space</span></p>
+        <p>Hi ${esc(first || 'there')},</p>
+        <p>Thank you for planning your renovation with us. Your quote <b>${esc(ref)}</b> has been sent to Frank Space with your request for a discount.</p>
+        <p>Our consultant will get back to you for a friendly meetup to go through your plan, answer your questions and talk about what we can do on the price.</p>
+        <p>Your quote is attached as a PDF for your records.</p>
+        <table cellpadding="4" style="border-collapse:collapse;margin:8px 0 16px">
+          <tr><td style="color:#6b7280">Reference</td><td><b>${esc(ref)}</b></td></tr>
+          <tr><td style="color:#6b7280">Home</td><td>${esc(property)}</td></tr>
+          <tr><td style="color:#6b7280">Total estimate</td><td><b>${money(checked ?? clientTotal)}</b></td></tr>
+        </table>
+        <p style="font-size:13px;color:#6b7280">This is a preliminary estimate, not a binding quotation. Permit and approval charges are not included.</p>
+        <p>Just being Frank, from start to finish.<br>The Frank Space team</p>
+      </div>`;
+    clientError = await sendEmail(key, {
+      from,
+      to: [email],
+      reply_to: replyTo,
+      subject: `Your Frank Space quote ${ref}`,
+      html: clientHtml,
+      attachments: [{ filename: `Frank-Space-quote-${ref}.pdf`, content: pdf }],
+    });
+  }
+
+  if (row) {
+    await db.from('quote_submissions').update({
+      emailed: !emailError, email_error: emailError, client_emailed: !clientError, client_email_error: clientError,
+    }).eq('id', row.id);
+  }
+  if (emailError) console.error('submit-quote team email', ref, emailError);
+  if (clientError) console.error('submit-quote client email', ref, clientError);
 
   // The client's request is on record either way; the team can also see it in quote_submissions.
-  return json({ ok: true, ref });
+  return json({ ok: true, ref, copySent: !clientError });
 });

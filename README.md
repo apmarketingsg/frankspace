@@ -67,6 +67,7 @@ Settings in the Supabase dashboard:
 
 - On "Your quote", the client presses **Submit to Frank Space for discount**. The browser turns the quote into a PDF (`vendor/html2pdf`, MIT licence) and sends it to the Supabase function `submit-quote` (code in `supabase/functions/submit-quote/`).
 - The function checks the sign-in, takes the client's name and phone from their account, works the total out again from the private rate card (the email says whether it matches what the client saw), records the request in the `quote_submissions` table, and emails you with the PDF attached. Replying to the email goes straight to the client.
+- The client also gets an email with the same PDF, saying their quote has gone to Frank Space with a request for a discount and that a consultant will get back to them for a friendly meetup. When they reply, it goes to `QUOTE_REPLY_TO` (or `QUOTE_TO_EMAIL` if that is not set).
 - At most 5 submissions per client per hour.
 - Requests are recorded in `quote_submissions` even if the email fails; `email_error` says why.
 
@@ -74,7 +75,8 @@ Email setup (Resend, free tier):
 1. Sign up at resend.com **with the address that should receive the quotes**. Until you verify your own domain in Resend, it only delivers to that sign-up address.
 2. Resend, API Keys: create a key with "Sending access".
 3. Supabase, Edge Functions, Secrets: add `RESEND_API_KEY` (the key) and `QUOTE_TO_EMAIL` (where quotes go).
-4. Optional, once your domain is verified in Resend: add `QUOTE_FROM_EMAIL`, for example `Frank Space <quotes@yourdomain.sg>`. Without it, emails come from `onboarding@resend.dev`.
+4. **Needed for the client's copy:** verify your domain in Resend (Domains, Add domain, then add the DNS records it shows), then add `QUOTE_FROM_EMAIL`, for example `Frank Space <quotes@yourdomain.sg>`. Until then Resend only delivers to your own sign-up address, so clients do not get their copy (`client_email_error` in `quote_submissions` shows why) and emails come from `onboarding@resend.dev`.
+5. Optional: `QUOTE_REPLY_TO`, the address clients reach when they reply to their copy.
 
 ## Prices (Supabase, private)
 
