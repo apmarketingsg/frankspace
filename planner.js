@@ -314,7 +314,28 @@ const isChoice = (row) => row[3] === 'choice';
 const optionsOf = (row) => Object.keys(row[2]);
 const cheapestOption = (row) => optionsOf(row).reduce((a, k) => (row[2][k] < row[2][a] ? k : a));
 const meta = (row) => row[5] || {};
-const fromPrice = (row) => (isChoice(row) ? Math.min(...Object.values(row[2])) : row[2] * (row[3] === 'floor' ? Math.min(...CONDITION_FACTOR) : 1));
+const isMeasured = (row) => row[3] === 'measured';
+const hasGrade = (row) => ['grade', 'floor'].includes(row[3]) || (isMeasured(row) && Boolean(meta(row).grade));
+const hasCond = (row) => row[3] === 'floor' || (isMeasured(row) && Boolean(meta(row).condition));
+const FT_PER_M = 3.28084;
+
+// Quantity for a measured item, from the room's floor size. Null if the size is unknown.
+function quantity(room, row) {
+  if (!isMeasured(row)) return null;
+  const sqm = Number(room.sqm);
+  if (!sqm) return null;
+  const runM = (sqm * KITCHEN_SIZING.carpentryShare) / KITCHEN_SIZING.cabinetDepthM;
+  const q = { cabinetRun: runM * FT_PER_M, backsplash: runM * KITCHEN_SIZING.backsplashHeightM * SQFT_PER_SQM, floor: sqm * SQFT_PER_SQM }[meta(row).measure];
+  return Math.round(q * 10) / 10;
+}
+const qtyText = (room, row) => (quantity(room, row) == null ? '' : `about ${quantity(room, row)} ${meta(row).unit}`);
+const needsSize = (room) => roomItems(room).some((row) => isMeasured(row) && item(room, row).on) && !Number(room.sqm);
+function fromPrice(room, row) {
+  if (isChoice(row)) return Math.min(...Object.values(row[2]));
+  const condMin = hasCond(row) ? Math.min(...CONDITION_FACTOR) : 1;
+  if (isMeasured(row)) return quantity(room, row) == null ? null : row[2] * quantity(room, row) * condMin;
+  return row[2] * condMin;
+}
 const phTag = (row) => (meta(row).placeholder ? '<span class="ph-tag">Placeholder price</span>' : '');
 function item(room, row) {
   const x = state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
@@ -331,15 +352,20 @@ function price(room, row, override = {}) {
   if (!x.on) return 0;
   if (isChoice(row)) return Math.round(row[2][x.option]);
   let p = row[2];
-  if (row[3] !== 'toggle' && x.grade === 'Premium') p *= PREMIUM_FACTOR;
-  if (row[3] === 'floor') p *= CONDITION_FACTOR[x.condition] ?? 1;
+  if (isMeasured(row)) {
+    const q = quantity(room, row);
+    if (q == null) return 0;
+    p *= q;
+  }
+  if (hasGrade(row) && x.grade === 'Premium') p *= PREMIUM_FACTOR;
+  if (hasCond(row)) p *= CONDITION_FACTOR[x.condition] ?? 1;
   return Math.round(p);
 }
 const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, row), 0);
 const grandTotal = () => chosenRooms().reduce((a, r) => a + roomTotal(r), 0);
 const selectedItems = (room) => roomItems(room).filter((row) => item(room, row).on);
 const anyItems = () => chosenRooms().some((r) => selectedItems(r).length);
-const roomsLeft = () => chosenRooms().filter((r) => !selectedItems(r).length);
+const roomsLeft = () => chosenRooms().filter((r) => !selectedItems(r).length || needsSize(r));
 const scopeComplete = () => chosenRooms().length > 0 && roomsLeft().length === 0;
 
 function detailLines(room, row) {
@@ -348,7 +374,13 @@ function detailLines(room, row) {
   if (['cab', 'counter', 'wardrobe', 'vanity', 'backsplash'].includes(row[0])) {
     lines.splice(1, 0, 'Dismantle or hack and remove existing installations where required and permitted; dispose of debris');
   }
-  if (row[3] === 'floor') {
+  if (isMeasured(row) && quantity(room, row) != null) {
+    const basis = meta(row).measure === 'floor'
+      ? `the whole ${room.sqm} sqm floor`
+      : `cabinets covering ${Math.round(KITCHEN_SIZING.carpentryShare * 100)}% of the ${room.sqm} sqm floor`;
+    lines.unshift(`Quantity: ${qtyText(room, row)}, based on ${basis}`);
+  }
+  if (hasCond(row)) {
     lines.splice(1, 0, [
       'Prepare bare or unfinished surface',
       'Prepare existing finishes for overlay, subject to suitability',
@@ -361,9 +393,10 @@ const detailList = (room, row) => `<ul class="subscopes">${detailLines(room, row
 const itemLabel = (room, row) => {
   const x = item(room, row);
   const bits = [];
+  if (isMeasured(row) && quantity(room, row) != null) bits.push(qtyText(room, row));
   if (isChoice(row)) bits.push(x.option);
-  else if (row[3] !== 'toggle') bits.push(x.grade);
-  if (row[3] === 'floor') bits.push(CONDITIONS[x.condition].toLowerCase());
+  else if (hasGrade(row)) bits.push(x.grade);
+  if (hasCond(row)) bits.push(CONDITIONS[x.condition].toLowerCase());
   return esc(row[1]) + (bits.length ? ` <span class="muted">(${esc(bits.join(', '))})</span>` : '');
 };
 
@@ -421,6 +454,22 @@ function roomsStep() {
 }
 
 /* Step 3: Scope of works */
+function sizeBox(room) {
+  const sqm = Number(room.sqm);
+  const runFt = sqm ? Math.round(((sqm * KITCHEN_SIZING.carpentryShare) / KITCHEN_SIZING.cabinetDepthM) * FT_PER_M * 10) / 10 : null;
+  return `
+  <div class="size-box">
+    <label for="room-size">${esc(room.name)} floor size</label>
+    <div class="unit-size">
+      <input type="text" inputmode="decimal" id="room-size" class="input" data-size-room="${room.id}" value="${room.sqm ?? ''}" placeholder="e.g. 8">
+      <span class="unit-convert">sqm${sqm ? ` · about ${Math.round(sqm * SQFT_PER_SQM)} sq ft` : ''}</span>
+    </div>
+    <p class="size-hint">${sqm
+      ? `We estimate the cabinets cover ${Math.round(KITCHEN_SIZING.carpentryShare * 100)}% of this floor: about ${runFt} ft run. Countertop, backsplash and flooring are worked out from the same size. Our designer confirms the exact layout on site.`
+      : 'We price your kitchen from its floor size. You will find it on your floor plan, or multiply the length by the width in metres.'}</p>
+  </div>`;
+}
+
 function scopeStep() {
   const rooms = chosenRooms();
   if (!rooms.length) return `<section class="panel"><h2>No rooms chosen yet</h2><p class="panel-hint">Go back and choose at least one room.</p></section>${stepNav({ canContinue: false })}`;
@@ -431,12 +480,13 @@ function scopeStep() {
   <section class="panel">
     <div class="room-tabs" role="tablist">
       ${rooms.map((r) => {
-        const done = selectedItems(r).length > 0;
+        const done = !roomsLeft().some((x) => x.id === r.id);
         return `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''} ${done ? 'done' : ''}" data-action="tab" data-id="${r.id}">${done ? '<b aria-hidden="true">&#10003;</b>' : ''}${esc(r.name)}<span>${done ? money(roomTotal(r)) : 'To do'}</span></button>`;
       }).join('')}
     </div>
     <h2>${esc(room.name)}</h2>
     <p class="panel-hint">Tick the works you want. Prices update as you go.</p>
+    ${roomItems(room).some(isMeasured) ? sizeBox(room) : ''}
     ${roomItems(room).map((row) => {
       const x = item(room, row);
       return `
@@ -444,14 +494,18 @@ function scopeStep() {
         <label class="scope-head">
           <input type="checkbox" data-item="${row[0]}" data-room="${room.id}" ${x.on ? 'checked' : ''}>
           <strong>${esc(row[1])}</strong>
-          <span class="scope-price">${phTag(row)}${x.on ? money(price(room, row)) : `from ${money(fromPrice(row))}`}</span>
+          <span class="scope-price">${phTag(row)}${(() => {
+            if (isMeasured(row) && quantity(room, row) == null) return 'Add size above';
+            return x.on ? money(price(room, row)) : `from ${money(fromPrice(room, row))}`;
+          })()}</span>
         </label>
+        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(row[2])} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}.</p>` : ''}
         ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
           ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(row[2][o])})</option>`).join('')}</select></label>` : ''}
-          ${row[3] !== 'toggle' && !isChoice(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
-          ${row[3] === 'floor' ? `<label>Existing condition<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${CONDITIONS.map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+          ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
+          ${hasCond(row) ? `<label>Existing condition<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${CONDITIONS.map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
         </div>
         <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
       </div>`;
@@ -467,7 +521,7 @@ function scopeStep() {
   </section>
   ${stepNav({
     canContinue: scopeComplete(),
-    note: scopeComplete() ? 'All rooms done.' : `Choose at least one work item in every room to continue. Still to do: ${roomsLeft().map((r) => esc(r.name)).join(', ')}.`,
+    note: scopeComplete() ? 'All rooms done.' : `Choose at least one work item in every room to continue. Still to do: ${roomsLeft().map((r) => esc(r.name) + (needsSize(r) && selectedItems(r).length ? ' (add its size)' : '')).join(', ')}.`,
   })}`;
 }
 
@@ -530,7 +584,7 @@ function budgetStep() {
         const cheap = cheapestOption(row);
         const save = price(r, row) - price(r, row, { option: cheap });
         if (save > 0) savings.push({ r, row, save, key: 'option', value: cheap, label: `Switch to ${cheap}` });
-      } else if (row[3] !== 'toggle' && item(r, row).grade === 'Premium') {
+      } else if (hasGrade(row) && item(r, row).grade === 'Premium') {
         savings.push({ r, row, save: price(r, row) - price(r, row, { grade: 'Standard' }), key: 'grade', value: 'Standard', label: 'Switch to Standard' });
       }
     }));
@@ -664,7 +718,7 @@ function quoteText() {
     L.push('', `${r.name} (${themeOf(state.styles[r.id]).name}): ${money(roomTotal(r))}`);
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
-      const detail = isChoice(row) ? ', ' + x.option : `${row[3] !== 'toggle' ? ', ' + x.grade : ''}${row[3] === 'floor' ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}`;
+      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}`);
       L.push(`- ${row[1]}${detail}: ${money(price(r, row))}${meta(row).placeholder ? ' (placeholder price)' : ''}`);
     });
   });
@@ -1005,6 +1059,14 @@ app.addEventListener('input', (e) => {
     save(); renderSummary();
     return;
   }
+  if (e.target.dataset.sizeRoom) {
+    let v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6);
+    e.target.value = v;
+    const r = state.reno.find((x) => x.id === e.target.dataset.sizeRoom);
+    if (r) r.sqm = v === '' ? null : Number(v);
+    save(); renderSummary();
+    return;
+  }
   const row = e.target.closest('.room-row');
   if (row && e.target.dataset.field) {
     const room = state.rooms.find((r) => r.id === row.dataset.id);
@@ -1028,6 +1090,7 @@ app.addEventListener('change', (e) => {
     else setItem(t.dataset.room, t.dataset.item, t.dataset.key, t.dataset.key === 'condition' ? Number(t.value) : t.value);
     save(); render(); return;
   }
+  if (t.dataset.sizeRoom) { render(); return; }
   if (t.dataset.themeRoom) { state.styles[t.dataset.themeRoom] = t.value; save(); render(); return; }
   if (t.id === 'budget' && state.step > 0) { render(); return; }
   if (e.target.dataset.field === 'sqm' || e.target.dataset.field === 'type' || e.target.id === 'unit-size') render();

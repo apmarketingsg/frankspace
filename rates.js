@@ -20,6 +20,19 @@ const CONDITIONS = ['Bare / unfinished surface', 'Existing finish: overlay', 'Ex
 const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to 'floor' items
 
 /*
+  Kitchen sizing. The kitchen's floor size drives these quantities:
+    cabinet length  = floor area x carpentryShare / cabinetDepthM   (then shown in ft run)
+    countertop      = same length as the cabinets
+    backsplash area = cabinet length x backsplashHeightM            (then shown in sq ft)
+    flooring area   = the whole kitchen floor                       (shown in sq ft)
+*/
+const KITCHEN_SIZING = {
+  carpentryShare: 0.30,    // cabinets take up 30% of the kitchen floor
+  cabinetDepthM: 0.6,      // standard base cabinet depth, turns that area into a length
+  backsplashHeightM: 0.6,  // height between countertop and top cabinets
+};
+
+/*
   Work items per room category.
   Each item: [id, name, price, kind, included scope, extras]
   kind:
@@ -27,6 +40,7 @@ const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to 'flo
     'floor'  = grade plus existing floor condition
     'toggle' = one fixed price
     'choice' = the client picks one named option; price is { 'Option name': S$, ... }
+    'measured' = price is per unit; quantity comes from the room size (extras: measure, unit, grade, condition)
   extras (optional): { note: 'shown to the client under the item', placeholder: true }
     placeholder: true tags the price on screen as a placeholder. Remove it once the real rate is in.
 */
@@ -56,11 +70,18 @@ const CATALOGUE = {
     ['wardrobe', 'Wardrobe', 2900, 'grade', WARDROBE],
     ['door', 'Door replacement', 750, 'toggle', DOOR],
   ],
+  // Kitchen: carpentry, countertop, backsplash and flooring are priced from the kitchen's
+  // floor size (see KITCHEN_SIZING). PLACEHOLDER unit rates: replace with real ones,
+  // then delete "placeholder: true".
   kitchen: [
-    ['cab', 'Kitchen cabinets', 6200, 'grade', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments']],
-    ['counter', 'Countertop', 2300, 'grade', ['Site measurement and templating', 'Supply of selected countertop material', 'Cutting and fabrication', 'Installation, sealing and finishing']],
-    ['backsplash', 'Backsplash', 1000, 'toggle', ['Surface preparation', 'Supply of selected backsplash finish', 'Installation, grouting or sealing and finishing']],
-    ['floor', 'Flooring', 1800, 'floor', [...FLOOR, 'Waterproofing if required following site assessment']],
+    ['cab', 'Kitchen cabinets (top and bottom)', 400, 'measured', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments'],
+      { measure: 'cabinetRun', unit: 'ft run', grade: true, placeholder: true }],
+    ['counter', 'Countertop', 150, 'measured', ['Site measurement and templating', 'Supply of selected countertop material', 'Cutting and fabrication', 'Installation, sealing and finishing'],
+      { measure: 'cabinetRun', unit: 'ft run', grade: true, placeholder: true }],
+    ['backsplash', 'Backsplash', 25, 'measured', ['Surface preparation', 'Supply of selected backsplash finish', 'Installation, grouting or sealing and finishing'],
+      { measure: 'backsplash', unit: 'sq ft', placeholder: true }],
+    ['floor', 'Flooring', 12, 'measured', [...FLOOR, 'Waterproofing if required following site assessment'],
+      { measure: 'floor', unit: 'sq ft', grade: true, condition: true, placeholder: true }],
     ['sink', 'Kitchen sink installation (labour only)', 420, 'toggle', ['Removal of existing sink where applicable', 'Installation of customer-supplied kitchen sink', 'Basic connection to existing supply and waste points', 'Testing for leaks; sink and tap purchase excluded']],
     ['paint', 'Painting', 700, 'grade', PAINT],
   ],

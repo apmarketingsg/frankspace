@@ -237,6 +237,10 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .scope-head strong { flex: 1; color: var(--navy); }
 .scope-price { font-weight: 600; color: var(--navy); }
 .scope:not(.on) .scope-price { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
+.size-box { padding: 1rem 1.1rem; border: 1px solid #c9cfdc; background: #f5f7fb; border-radius: 14px; margin-bottom: 1rem; }
+.size-box label { display: block; font-weight: 600; color: var(--navy); margin-bottom: 0.5rem; }
+.size-box .input { max-width: 140px; }
+.size-hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .scope-note { margin: 0.5rem 0 0 2rem; font-size: 0.85rem; color: var(--muted); }
 .ph-tag { display: inline-block; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 999px; background: #fbe3dc; color: #a9432a; margin-right: 0.5rem; vertical-align: middle; white-space: nowrap; }
 .scope-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0.9rem 0 0.7rem 2rem; }
