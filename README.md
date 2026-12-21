@@ -22,6 +22,6 @@ python3 -m http.server 8000
 
 ## Before going live
 
-- **Contact section:** the contact method (WhatsApp button, or phone and email) still needs adding in the `contact-actions` block of `index.html`.
+- **Contact details:** in `index.html`, replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.

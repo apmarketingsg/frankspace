@@ -172,6 +172,23 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 .contact .eyebrow { color: var(--mustard); }
 .contact-inner { display: grid; grid-template-columns: 1fr 1.2fr; gap: 3rem; align-items: start; }
 .contact-copy p { color: rgba(255,255,255,0.8); }
+.contact-inner { align-items: center; }
+.contact-actions { display: grid; gap: 1rem; }
+.contact-card {
+  display: flex; align-items: center; gap: 1.2rem; padding: 1.4rem 1.6rem; border-radius: 18px;
+  background: var(--paper); color: var(--ink); text-decoration: none;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.contact-card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+.contact-icon {
+  width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0;
+  background: #fbe3dc; color: var(--coral);
+}
+.contact-card:nth-child(2) .contact-icon { background: #f7ebd2; color: var(--mustard); }
+.contact-icon svg { width: 26px; height: 26px; }
+.contact-label { display: block; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.contact-value { display: block; font-family: var(--serif); font-size: 1.35rem; font-weight: 700; color: var(--navy); word-break: break-word; }
+
 /* Footer */
 .site-footer { background: #151d31; color: rgba(255,255,255,0.75); padding: 2.5rem 0; }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
