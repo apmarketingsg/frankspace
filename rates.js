@@ -83,19 +83,22 @@ const DEFAULT_ROOMS = {
   Condo: ['Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom'],
 };
 
-// Design themes. Swatch colours are placeholders until real project photos are added.
+// Design themes.
+// To show a photo: put the file in assets/themes/ and set image (e.g. 'assets/themes/japandi.jpg').
+// Set credit to the photographer and source, e.g. 'Photo: Jane Tan on Unsplash'.
+// Until a photo is set, the two colours are shown as a swatch instead.
 const THEMES = [
-  { id: 'unsure', name: 'Not sure yet', desc: 'Our designer will suggest options with you.', colours: ['#e9e4da', '#c9c1b3'] },
-  { id: 'modern', name: 'Modern', desc: 'Clean lines, neutral colours, sleek and practical.', colours: ['#d8d8d6', '#4a4f57'] },
-  { id: 'minimalist', name: 'Minimalist', desc: 'Fewer things, hidden storage, calm open space.', colours: ['#f4f3ef', '#bdbab3'] },
-  { id: 'scandi', name: 'Scandinavian', desc: 'Light woods, white walls, cosy textiles.', colours: ['#f1ece2', '#b9a58a'] },
-  { id: 'japandi', name: 'Japandi', desc: 'Japanese calm meets Scandi warmth. Natural materials, low furniture.', colours: ['#e6dccb', '#7d6a55'] },
-  { id: 'natural', name: 'Natural minimal', desc: 'Pale wood, white and beige, simple and functional.', colours: ['#f3ede2', '#d2bd9c'] },
-  { id: 'industrial', name: 'Industrial', desc: 'Cement screed, exposed brick, black metal.', colours: ['#a19d97', '#3b3a39'] },
-  { id: 'contemporary', name: 'Contemporary', desc: 'Current trends, curved forms, statement lighting.', colours: ['#e7e2dc', '#8e7f75'] },
-  { id: 'luxury', name: 'Modern luxury', desc: 'Marble, brass accents, a hotel-like finish.', colours: ['#efeae4', '#b08d57'] },
-  { id: 'midcentury', name: 'Mid-century modern', desc: 'Walnut, 1950s shapes, bold accent colours.', colours: ['#d9a45b', '#5a3b2a'] },
-  { id: 'wabisabi', name: 'Wabi-sabi', desc: 'Textured walls, earthy tones, imperfect and handmade.', colours: ['#d9cdbd', '#8c7867'] },
+  { id: 'unsure', name: 'Not sure yet', desc: 'Our designer will suggest options with you.', colours: ['#e9e4da', '#c9c1b3'], image: null, credit: '' },
+  { id: 'modern', name: 'Modern', desc: 'Clean lines, neutral colours, sleek and practical.', colours: ['#d8d8d6', '#4a4f57'], image: null, credit: '' },
+  { id: 'minimalist', name: 'Minimalist', desc: 'Fewer things, hidden storage, calm open space.', colours: ['#f4f3ef', '#bdbab3'], image: null, credit: '' },
+  { id: 'scandi', name: 'Scandinavian', desc: 'Light woods, white walls, cosy textiles.', colours: ['#f1ece2', '#b9a58a'], image: null, credit: '' },
+  { id: 'japandi', name: 'Japandi', desc: 'Japanese calm meets Scandi warmth. Natural materials, low furniture.', colours: ['#e6dccb', '#7d6a55'], image: null, credit: '' },
+  { id: 'natural', name: 'Natural minimal', desc: 'Pale wood, white and beige, simple and functional.', colours: ['#f3ede2', '#d2bd9c'], image: null, credit: '' },
+  { id: 'industrial', name: 'Industrial', desc: 'Cement screed, exposed brick, black metal.', colours: ['#a19d97', '#3b3a39'], image: null, credit: '' },
+  { id: 'contemporary', name: 'Contemporary', desc: 'Current trends, curved forms, statement lighting.', colours: ['#e7e2dc', '#8e7f75'], image: null, credit: '' },
+  { id: 'luxury', name: 'Modern luxury', desc: 'Marble, brass accents, a hotel-like finish.', colours: ['#efeae4', '#b08d57'], image: null, credit: '' },
+  { id: 'midcentury', name: 'Mid-century modern', desc: 'Walnut, 1950s shapes, bold accent colours.', colours: ['#d9a45b', '#5a3b2a'], image: null, credit: '' },
+  { id: 'wabisabi', name: 'Wabi-sabi', desc: 'Textured walls, earthy tones, imperfect and handmade.', colours: ['#d9cdbd', '#8c7867'], image: null, credit: '' },
 ];
 
 // Always excluded, plus extra lines added in planner.js based on selections

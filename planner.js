@@ -281,7 +281,9 @@ const catOf = (room) => ROOM_CATEGORY[room.type] || null;
 const roomItems = (room) => CATALOGUE[catOf(room)] || [];
 const defaultCondition = () => ({ bare: 0, new: 1, good: 1, worn: 2 }[state.finish] ?? 0);
 const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
-const swatch = (t) => `<span class="swatch" style="background:linear-gradient(135deg, ${t.colours[0]}, ${t.colours[1]})" aria-hidden="true"></span>`;
+const swatch = (t) => (t.image
+  ? `<img class="swatch" src="${esc(t.image)}" alt="" loading="lazy">`
+  : `<span class="swatch" style="background:linear-gradient(135deg, ${t.colours[0]}, ${t.colours[1]})" aria-hidden="true"></span>`);
 
 // Rooms for step 2 come from the floor plan if one was read, otherwise a standard layout.
 function seedKey() {
@@ -488,7 +490,14 @@ function designStep() {
   <section class="panel">
     <h2>The themes at a glance</h2>
     <div class="theme-gallery">
-      ${THEMES.filter((t) => t.id !== 'unsure').map((t) => `<div class="theme-card">${swatch(t)}<strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small></div>`).join('')}
+      ${THEMES.filter((t) => t.id !== 'unsure').map((t) => `
+        <div class="theme-card">
+          ${t.image
+            ? `<button type="button" class="theme-photo" data-open-image="${esc(t.image)}" aria-label="Enlarge ${esc(t.name)} photo">${swatch(t)}</button>`
+            : swatch(t)}
+          <strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small>
+          ${t.credit ? `<small class="credit">${esc(t.credit)}</small>` : ''}
+        </div>`).join('')}
     </div>
   </section>
   ${stepNav()}`;
@@ -1024,7 +1033,14 @@ app.addEventListener('drop', (e) => {
 
 const planDialog = document.getElementById('plan-dialog');
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-open-plan]')) planDialog.showModal();
+  const img = e.target.closest('[data-open-image]');
+  if (img) {
+    document.getElementById('plan-dialog-img').src = img.dataset.openImage;
+    planDialog.showModal();
+  } else if (e.target.closest('[data-open-plan]')) {
+    document.getElementById('plan-dialog-img').src = state.planThumb || '';
+    planDialog.showModal();
+  }
   else if (e.target.closest('[data-close-plan]') || e.target === planDialog) planDialog.close();
 });
 

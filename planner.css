@@ -253,10 +253,12 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .theme-row { display: grid; grid-template-columns: 52px 1fr 220px; gap: 1rem; align-items: center; padding: 0.8rem; border: 1px solid var(--line); border-radius: 14px; }
 .theme-room strong { display: block; color: var(--navy); }
 .theme-room small { color: var(--muted); }
-.swatch { display: block; width: 52px; height: 52px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); }
+.swatch { display: block; width: 52px; height: 52px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); object-fit: cover; }
+.theme-photo { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 12px; overflow: hidden; display: block; width: 100%; }
+.theme-card .credit { font-size: 0.7rem; color: #9a9384; }
 .theme-gallery { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8rem; }
 .theme-card { display: grid; gap: 0.3rem; align-content: start; }
-.theme-card .swatch { width: 100%; height: 70px; }
+.theme-card .swatch { width: 100%; height: auto; aspect-ratio: 4 / 3; }
 .theme-card strong { color: var(--navy); font-size: 0.9rem; }
 .theme-card small { color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 
