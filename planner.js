@@ -277,7 +277,7 @@ const STEPS = [
 ];
 
 const step1Ready = () => Boolean(state.property && state.subtype && state.finish);
-const catOf = (room) => ROOM_CATEGORY[room.type] || null;
+const catOf = (room) => (room.id === 'home' ? 'home' : ROOM_CATEGORY[room.type] || null);
 const roomItems = (room) => CATALOGUE[catOf(room)] || [];
 const defaultCondition = () => ({ bare: 0, new: 1, good: 1, worn: 2 }[state.finish] ?? 0);
 const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
@@ -307,6 +307,11 @@ function syncRenoRooms() {
   save();
 }
 const chosenRooms = () => state.reno.filter((r) => r.on && catOf(r));
+// Whole-home works (such as post-renovation cleaning) sit after the rooms.
+const HOME = { id: 'home', type: 'Whole home', name: 'Whole home', sqm: null, on: true };
+const isHome = (r) => r.id === HOME.id;
+const withHome = () => (chosenRooms().length ? [...chosenRooms(), HOME] : []);
+const findRoom = (id) => (id === HOME.id ? HOME : state.reno.find((r) => r.id === id));
 const siteVisitRooms = () => state.reno.filter((r) => r.on && !catOf(r));
 
 const itemKey = (room, row) => room.id + '|' + row[0];
@@ -368,12 +373,12 @@ function fromPrice(room, row) {
   return row[2] * condMin;
 }
 function item(room, row) {
-  const x = state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
+  const x = state.items[itemKey(room, row)] || { on: Boolean(meta(row).defaultOn), grade: 'Standard', condition: defaultCondition() };
   if (isChoice(row) && !optionsOf(row).includes(x.option)) return { ...x, option: optionsOf(row)[0] };
   return x;
 }
 function setItem(roomId, itemId, key, val) {
-  const room = state.reno.find((r) => r.id === roomId);
+  const room = findRoom(roomId);
   const row = roomItems(room).find((x) => x[0] === itemId);
   state.items[itemKey(room, row)] = { ...item(room, row), [key]: val };
 }
@@ -393,7 +398,7 @@ function price(room, row, override = {}) {
   return Math.round(p);
 }
 const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, row), 0);
-const grandTotal = () => chosenRooms().reduce((a, r) => a + roomTotal(r), 0);
+const grandTotal = () => withHome().reduce((a, r) => a + roomTotal(r), 0);
 const selectedItems = (room) => roomItems(room).filter((row) => item(room, row).on);
 const anyItems = () => chosenRooms().some((r) => selectedItems(r).length);
 const roomsLeft = () => chosenRooms().filter((r) => !selectedItems(r).length || needsSize(r));
@@ -431,7 +436,7 @@ const itemLabel = (room, row) => {
 
 function exclusions() {
   const ex = [...BASE_EXCLUSIONS];
-  const has = (id) => chosenRooms().some((r) => roomItems(r).some((row) => row[0] === id && item(r, row).on));
+  const has = (id) => withHome().some((r) => roomItems(r).some((row) => row[0] === id && item(r, row).on));
   if (has('sink')) ex.push('Purchase of kitchen sink and tap');
   if (has('wc')) ex.push('Purchase of WC, basin, ready-made vanity set and taps');
   if (has('shower')) ex.push('Purchase of shower fittings');
@@ -502,7 +507,7 @@ function sizeBox(room) {
 }
 
 function scopeStep() {
-  const rooms = chosenRooms();
+  const rooms = withHome();
   if (!rooms.length) return `<section class="panel"><h2>No rooms chosen yet</h2><p class="panel-hint">Go back and choose at least one room.</p></section>${stepNav({ canContinue: false })}`;
   if (!rooms.some((r) => r.id === state.activeRoom)) state.activeRoom = rooms[0].id;
   const room = rooms.find((r) => r.id === state.activeRoom);
@@ -511,7 +516,7 @@ function scopeStep() {
   <section class="panel">
     <div class="room-tabs" role="tablist">
       ${rooms.map((r) => {
-        const done = !roomsLeft().some((x) => x.id === r.id);
+        const done = isHome(r) ? selectedItems(r).length > 0 : !roomsLeft().some((x) => x.id === r.id);
         return `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''} ${done ? 'done' : ''}" data-action="tab" data-id="${r.id}">${done ? '<b aria-hidden="true">&#10003;</b>' : ''}${esc(r.name)}<span>${done ? money(roomTotal(r)) : 'To do'}</span></button>`;
       }).join('')}
     </div>
@@ -605,7 +610,7 @@ function designStep() {
 
 /* Step 5: Budget allocation */
 function budgetStep() {
-  const rooms = chosenRooms();
+  const rooms = withHome();
   const total = grandTotal();
   const b = Number(state.budget) || 0;
   const scale = Math.max(total, b) || 1;
@@ -693,7 +698,7 @@ const contactSet = (v) => v && !/^\[.*\]$/.test(v);
 
 function quoteStep() {
   if (!state.quoteRef) { state.quoteRef = makeRef(); save(); }
-  const rooms = chosenRooms().filter((r) => selectedItems(r).length);
+  const rooms = withHome().filter((r) => selectedItems(r).length);
   const b = Number(state.budget) || 0;
   const total = grandTotal();
   const site = siteVisitRooms();
@@ -712,7 +717,7 @@ function quoteStep() {
     ${rooms.map((r) => `
       <section class="quote-room">
         <div class="quote-room-head"><h3>${esc(r.name)}</h3><strong>${money(roomTotal(r))}</strong></div>
-        <p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>
+        ${isHome(r) ? '' : `<p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>`}
         ${selectedItems(r).map((row) => `
           <div class="quote-item">
             <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></div>
@@ -722,6 +727,7 @@ function quoteStep() {
     ${site.length ? `<p class="notice">Priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
     ${state.planThumb ? `<section class="quote-plan"><h3>Floor plan reference</h3><img src="${state.planThumb}" alt="Floor plan"></section>` : ''}
     <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
+    <p class="quote-excl">Excludes permit and approval charges (${authority()} or other authorities).</p>
     ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
     <h3>Not included</h3>
     <ul class="subscopes">${exclusions().map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -747,8 +753,8 @@ function quoteText() {
   const L = [`Frank Space preliminary quote ${state.quoteRef} (${today()})`, `Home: ${homeLabel()}`];
   if (unitSqm()) L.push(`Unit size: ${unitSqm()} sqm`);
   if (Number(state.budget)) L.push(`My budget: ${money(state.budget)}`);
-  chosenRooms().filter((r) => selectedItems(r).length).forEach((r) => {
-    L.push('', `${r.name} (${themeOf(state.styles[r.id]).name}): ${money(roomTotal(r))}`);
+  withHome().filter((r) => selectedItems(r).length).forEach((r) => {
+    L.push('', `${r.name}${isHome(r) ? '' : ` (${themeOf(state.styles[r.id]).name})`}: ${money(roomTotal(r))}`);
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
       const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
@@ -757,7 +763,7 @@ function quoteText() {
   });
   const site = siteVisitRooms();
   if (site.length) L.push('', `Priced after site visit: ${site.map((r) => r.name).join(', ')}`);
-  L.push('', `Total estimate: ${money(grandTotal())}`, '', 'My name:', 'My mobile number:', 'Best time to call:');
+  L.push('', `Total estimate: ${money(grandTotal())}`, `Excludes permit and approval charges (${authority()} or other authorities).`, '', 'My name:', 'My mobile number:', 'Best time to call:');
   return L.join('\n');
 }
 

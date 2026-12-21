@@ -80,6 +80,15 @@ const CATALOGUE = {
     ['paint', 'Painting', 850, 'grade', PAINT],
     ['floor', 'Flooring', 3200, 'floor', FLOOR],
   ],
+  // Works for the whole home, shown as its own tab after the rooms. Ticked by default.
+  home: [
+    ['clean', 'Post-renovation cleaning', 888, 'toggle', [
+      'Removal of renovation dust and debris from all rooms',
+      'Cleaning of floors, walls, windows, grilles and tracks',
+      'Wipe-down of carpentry inside and out, kitchen and bathrooms',
+      'Done once all works are complete, before handover',
+    ], { defaultOn: true }],
+  ],
   // Bedroom wardrobes are priced per ft run from the bedroom's floor size (see SIZING).
   // PLACEHOLDER rate S$270 per ft run: chosen so the size-based price lands close to the
   // prototype's fixed wardrobe prices (S$3,600 master, S$2,900 common) for a 12 sqm master
@@ -208,5 +217,6 @@ const BASE_EXCLUSIONS = [
   'Bathroom shower screens',
   'Appliances and appliance installation',
   'Loose furniture and decor',
+  'Permit and approval charges (HDB, condo management or other authorities)',
   'Works not selected in this plan',
 ];

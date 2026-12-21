@@ -360,3 +360,5 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .room-head { display: none; }
   .planner-header-actions .link-btn { display: none; }
 }
+
+.quote-excl { margin: 0.4rem 0 1.2rem; font-weight: 600; color: var(--navy); }
