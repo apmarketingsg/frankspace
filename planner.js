@@ -273,7 +273,7 @@ const STEPS = [
   ['Scope of works', 'Choose the works, room by room.', 'Pick what you want done in each room and the quality level. Open any item to see exactly what is included.'],
   ['Design & materials', 'Pick a look for each room.', 'Choose a design theme for each room. It guides our designer and does not change your estimate.'],
   ['Budget allocation', 'See where your budget goes.', 'Here is how your plan spreads across your rooms, and how it compares with the budget you set.'],
-  ['Your quote', 'Your plan, all in one place.', 'Save or print your quote, then send it to us. We will call you to talk it through.'],
+  ['Your quote', 'Your plan, all in one place.', 'Submit your quote to us for a discount. We will call you to talk it through.'],
 ];
 
 const step1Ready = () => Boolean(state.property && state.subtype && state.finish);
@@ -784,15 +784,13 @@ function quoteStep() {
 
   <section class="panel no-print">
     <h2>What happens next</h2>
-    <p class="panel-hint">Send us your quote and we will call you to go through it, answer questions and arrange a site visit. Quote reference <strong>${esc(state.quoteRef)}</strong>.</p>
+    <p class="panel-hint">Submit your quote to Frank Space and we will look at what we can take off it. We will call you to go through it, answer questions and arrange a site visit. Quote reference <strong>${esc(state.quoteRef)}</strong>.</p>
     <div class="quote-actions">
-      <button type="button" class="btn" data-action="email" ${contactSet(CONTACT.email) ? '' : 'disabled title="Contact email not set yet"'}>Email my quote to Frank Space</button>
-      <button type="button" class="btn btn-outline" data-action="print">Print or save as PDF</button>
+      <button type="button" class="btn" data-action="submit-quote" ${state.submitted === submitKey() ? 'disabled' : ''}>${state.submitted === submitKey() ? 'Submitted to Frank Space' : 'Submit to Frank Space for discount'}</button>
       ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
     </div>
+    <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and we will call you soon.' : ''}</p>
     <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
-    <p class="status info" id="email-status" role="status"></p>
-    <textarea class="input email-fallback" id="email-fallback" rows="8" readonly hidden aria-label="Quote text to copy"></textarea>
   </section>
   ${stepNav()}`;
 }
@@ -811,26 +809,70 @@ function quoteText() {
   });
   const site = siteVisitRooms();
   if (site.length) L.push('', `Priced after site visit: ${site.map((r) => r.name).join(', ')}`);
-  L.push('', `Total estimate: ${money(grandTotal())}`, `Excludes permit and approval charges (${authority()} or other authorities).`, '', 'My name:', 'My mobile number:', 'Best time to call:');
+  L.push('', `Total estimate: ${money(grandTotal())}`, `Excludes permit and approval charges (${authority()} or other authorities).`);
   return L.join('\n');
 }
 
-function emailQuote() {
-  const body = quoteText();
-  const subject = `My renovation quote ${state.quoteRef}`;
-  let uri = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const statusEl = document.getElementById('email-status');
-  const fallback = document.getElementById('email-fallback');
-  if (uri.length > 1800) {
-    // Long bodies get cut off by some email apps: open a short draft and offer the full text to copy.
-    uri = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('Please find my quote below.\n\n')}`;
-    fallback.value = body;
-    fallback.hidden = false;
-    statusEl.textContent = 'Your quote is long, so please copy the text below and paste it into the email.';
-  } else {
-    statusEl.textContent = 'Your email app should open with the quote filled in. Add your name and mobile number, then press send.';
+// What was submitted: the reference plus the total, so a changed quote can be sent again.
+const submitKey = () => `${state.quoteRef}|${grandTotal()}`;
+const SUBMIT_URL = `${SUPABASE_URL}/functions/v1/submit-quote`;
+let html2pdfLoad = null;
+function loadHtml2pdf() {
+  html2pdfLoad = html2pdfLoad || new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/html2pdf/html2pdf.bundle.min.js';
+    s.onload = () => resolve(window.html2pdf);
+    s.onerror = () => { html2pdfLoad = null; reject(new Error('pdf library')); };
+    document.head.appendChild(s);
+  });
+  return html2pdfLoad;
+}
+
+async function quotePdfBase64() {
+  const html2pdf = await loadHtml2pdf();
+  const el = document.getElementById('quote');
+  el.querySelectorAll('details').forEach((d) => { d.open = true; });
+  el.classList.add('pdf-render');
+  try {
+    const uri = await html2pdf().set({
+      margin: [10, 10, 12, 10],
+      image: { type: 'jpeg', quality: 0.85 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.quote-head', '.quote-item', '.quote-room-head', '.quote-total', '.quote-plan', 'li'] },
+    }).from(el).outputPdf('datauristring');
+    return uri.split(',')[1];
+  } finally {
+    el.classList.remove('pdf-render');
   }
-  window.location.href = uri;
+}
+
+async function submitQuote(btn) {
+  if (!(await Auth.require('quote'))) return;
+  const status = document.getElementById('submit-status');
+  const show = (msg, kind) => { status.textContent = msg; status.className = `status ${kind}`; status.hidden = false; };
+  if (grandTotal() == null) { show('Prices are still loading. Please try again in a moment.', 'warn'); return; }
+  btn.disabled = true;
+  btn.textContent = 'Preparing your quote...';
+  try {
+    const pdf = await quotePdfBase64();
+    btn.textContent = 'Sending...';
+    const res = await fetch(SUBMIT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.token}`, apikey: SUPABASE_PUBLISHABLE_KEY },
+      body: JSON.stringify({ ref: state.quoteRef, property: homeLabel(), total: grandTotal(), items: priceRequest().items, text: quoteText(), pdf }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `status ${res.status}`);
+    state.submitted = submitKey();
+    save();
+    btn.textContent = 'Submitted to Frank Space';
+    show('Thank you. Your quote is with our team and we will call you soon.', 'ok');
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = 'Submit to Frank Space for discount';
+    show(/sign in/i.test(e.message) ? 'Your sign-in has expired. Please sign in again and resubmit.' : /hour/.test(e.message) ? e.message : 'We could not send your quote just now. Please try again in a minute, or call us.', 'warn');
+  }
 }
 
 /* ---------- Page frame ---------- */
@@ -1170,8 +1212,7 @@ app.addEventListener('click', (e) => {
     case 'downgrade':
       setItem(el.dataset.room, el.dataset.item, el.dataset.key, el.dataset.value);
       break;
-    case 'print': window.print(); return;
-    case 'email': emailQuote(); return;
+    case 'submit-quote': submitQuote(el); return;
     default: return;
   }
   save(); render();
