@@ -162,6 +162,29 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .subscopes { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }
 .subscopes li { margin-bottom: 0.2rem; }
 
+/* Floor plan reference beside every step */
+.plan-ref-card { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 1rem; margin-bottom: 1rem; }
+.plan-ref-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem; }
+.plan-ref-head .eyebrow { margin: 0; }
+.plan-ref-head .link-btn { font-size: 0.85rem; }
+.plan-ref-img { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: zoom-in; overflow: hidden; }
+.plan-ref-img img { width: 100%; max-height: 300px; object-fit: contain; display: block; }
+.plan-float {
+  display: none; position: fixed; right: 1rem; bottom: 1rem; z-index: 40; align-items: center; gap: 0.45rem;
+  background: var(--navy); color: #fff; border: 0; border-radius: 999px; padding: 0.8rem 1.1rem;
+  font: inherit; font-weight: 600; box-shadow: 0 8px 24px rgba(31, 42, 68, 0.3); cursor: pointer;
+}
+.plan-float svg { width: 20px; height: 20px; }
+.plan-dialog { border: 0; border-radius: 16px; padding: 0; max-width: min(1100px, 94vw); max-height: 92vh; background: #fff; }
+.plan-dialog::backdrop { background: rgba(21, 29, 49, 0.75); }
+.plan-dialog img { display: block; max-width: 100%; max-height: 92vh; object-fit: contain; }
+.plan-dialog-close {
+  position: absolute; top: 0.5rem; right: 0.5rem; width: 40px; height: 40px; border-radius: 50%; border: 0;
+  background: var(--navy); color: #fff; font-size: 1.4rem; cursor: pointer; line-height: 1;
+}
+.quote-plan { padding: 1rem 0; border-top: 1px solid var(--line); break-inside: avoid; }
+.quote-plan img { max-width: 100%; max-height: 420px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
+
 /* Summary estimate */
 .summary-estimate { padding-bottom: 0.9rem; border-bottom: 1px solid rgba(255,255,255,0.15); }
 .summary-estimate dd { font-family: var(--serif); font-size: 1.9rem; font-weight: 700; color: #fff; }
@@ -200,6 +223,13 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .pill span { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
 .pill.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 .pill.active span { color: rgba(255,255,255,0.75); }
+.pill.done { background: #dde8fb; border-color: #3b6fd1; color: #1f3f80; }
+.pill.done span { color: #3b6fd1; }
+.pill.done.active { background: #2f5fc4; border-color: #2f5fc4; color: #fff; }
+.pill.done.active span { color: rgba(255,255,255,0.85); }
+.pill b { font-size: 0.8rem; }
+.pill:not(.done) span { color: #a9432a; }
+.pill.active:not(.done) span { color: #f3a18c; }
 .scope { border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 0.7rem; }
 .scope.on { border-color: #c9cfdc; background: #fafbfd; }
 .scope-head { display: flex; align-items: center; gap: 0.8rem; cursor: pointer; }
@@ -286,6 +316,7 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   body, .planner-page { background: #fff; }
   .planner { padding: 0; width: 100%; }
   .planner-layout { display: block; }
+  .plan-float, .plan-dialog { display: none !important; }
   .quote { border: 0; padding: 0; margin: 0; }
   .quote .subscopes { color: #444; }
 }
@@ -300,6 +331,9 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .planner-steps button { white-space: nowrap; }
 }
 @media (max-width: 960px) {
+  .plan-float:not([hidden]) { display: inline-flex; }
+  .plan-ref-card { display: none; }
+  .planner { padding-bottom: 6rem; }
   .room-cards { grid-template-columns: repeat(2, 1fr); }
   .theme-gallery { grid-template-columns: repeat(3, 1fr); }
 }

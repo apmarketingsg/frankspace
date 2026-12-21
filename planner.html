@@ -36,6 +36,7 @@
       <div class="planner-main" id="app"></div>
 
       <aside class="planner-summary" aria-label="Your plan so far">
+        <div id="plan-ref"></div>
         <div class="summary-card">
           <p class="eyebrow">Your plan so far</p>
           <dl id="summary"></dl>
@@ -44,6 +45,15 @@
       </aside>
     </div>
   </main>
+
+  <button type="button" class="plan-float" id="plan-float" data-open-plan hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 11h8v9M11 4v4M15 11h6M15 11v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    Floor plan
+  </button>
+  <dialog class="plan-dialog" id="plan-dialog" aria-label="Your floor plan">
+    <button type="button" class="plan-dialog-close" data-close-plan aria-label="Close">&times;</button>
+    <img id="plan-dialog-img" alt="Your floor plan">
+  </dialog>
 
   <script src="rates.js"></script>
   <script src="planner.js"></script>

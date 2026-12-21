@@ -58,6 +58,7 @@ const blank = () => ({
   unitSize: '', unitMeasure: null,   // unitMeasure: 'sqft' | 'sqm'
   readWithSqm: null,                  // unit size (sqm) used for the last AI read
   plan: null,            // { name, type, size }
+  planThumb: null,       // compressed image of the plan (first page for PDFs), kept for reference
   rooms: [],             // { id, type, name, sqm, source: 'ai' | 'manual', basis, confidence }
   aiNotes: '',
   step: 0,
@@ -75,7 +76,12 @@ let planPreviewUrl = null;
 let reading = false;
 let status = { text: '', kind: '' };
 
-const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } };
+const save = () => {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {
+    // Storage full: keep everything except the plan image, which stays in memory for this visit.
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...state, planThumb: null })); } catch { /* storage blocked */ }
+  }
+};
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => 'S$' + Math.round(n).toLocaleString('en-SG');
 const unitSqm = () => {
@@ -232,14 +238,13 @@ function floorPlanPanel() {
         <input type="file" id="plan-input" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
       </label>`;
   } else {
-    const preview = planPreviewUrl
-      ? (state.plan.type === 'application/pdf'
-        ? `<div class="preview"><embed src="${planPreviewUrl}" type="application/pdf"></div>`
-        : `<div class="preview"><img src="${planPreviewUrl}" alt="Your uploaded floor plan"></div>`)
-      : '';
+    const src = state.planThumb || (state.plan.type !== 'application/pdf' ? planPreviewUrl : null);
+    const preview = src
+      ? `<div class="preview"><img src="${src}" alt="Your uploaded floor plan"></div>`
+      : (planFile ? '<p class="status info">Preparing a preview...</p>' : '');
     fileBlock = `
       <div class="file-row">
-        <span class="file-name">${esc(state.plan.name)}<small>${fmtSize(state.plan.size)}${planFile ? '' : ' · upload again to view or re-read'}</small></span>
+        <span class="file-name">${esc(state.plan.name)}<small>${fmtSize(state.plan.size)}${planFile ? '' : ' · upload again to read it again'}</small></span>
         <button type="button" class="link-btn" data-action="remove-plan">Remove</button>
       </div>
       ${preview}
@@ -323,6 +328,8 @@ const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, r
 const grandTotal = () => chosenRooms().reduce((a, r) => a + roomTotal(r), 0);
 const selectedItems = (room) => roomItems(room).filter((row) => item(room, row).on);
 const anyItems = () => chosenRooms().some((r) => selectedItems(r).length);
+const roomsLeft = () => chosenRooms().filter((r) => !selectedItems(r).length);
+const scopeComplete = () => chosenRooms().length > 0 && roomsLeft().length === 0;
 
 function detailLines(room, row) {
   const x = item(room, row);
@@ -411,7 +418,10 @@ function scopeStep() {
   return `
   <section class="panel">
     <div class="room-tabs" role="tablist">
-      ${rooms.map((r) => `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''}" data-action="tab" data-id="${r.id}">${esc(r.name)}<span>${roomTotal(r) ? money(roomTotal(r)) : ''}</span></button>`).join('')}
+      ${rooms.map((r) => {
+        const done = selectedItems(r).length > 0;
+        return `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''} ${done ? 'done' : ''}" data-action="tab" data-id="${r.id}">${done ? '<b aria-hidden="true">&#10003;</b>' : ''}${esc(r.name)}<span>${done ? money(roomTotal(r)) : 'To do'}</span></button>`;
+      }).join('')}
     </div>
     <h2>${esc(room.name)}</h2>
     <p class="panel-hint">Tick the works you want. Prices update as you go.</p>
@@ -433,10 +443,17 @@ function scopeStep() {
       </div>`;
     }).join('')}
     <div class="room-total-line"><span>${esc(room.name)} total</span><strong>${money(roomTotal(room))}</strong></div>
-    ${idx < rooms.length - 1 ? `<button type="button" class="link-btn next-room" data-action="tab" data-id="${rooms[idx + 1].id}">Next room: ${esc(rooms[idx + 1].name)} &rarr;</button>` : ''}
+    ${(() => {
+      const left = roomsLeft().filter((r) => r.id !== room.id);
+      const nxt = left.find((r) => rooms.indexOf(r) > idx) || left[0];
+      return nxt && selectedItems(room).length ? `<button type="button" class="link-btn next-room" data-action="tab" data-id="${nxt.id}">Next room to do: ${esc(nxt.name)} &rarr;</button>` : '';
+    })()}
     <p class="notice">Works are subject to ${authority()} rules and checks on site. Electrical works, plumbing changes and other excluded items are assessed separately.</p>
   </section>
-  ${stepNav({ canContinue: anyItems(), note: anyItems() ? '' : 'Tick at least one work item to continue.' })}`;
+  ${stepNav({
+    canContinue: scopeComplete(),
+    note: scopeComplete() ? 'All rooms done.' : `Choose at least one work item in every room to continue. Still to do: ${roomsLeft().map((r) => esc(r.name)).join(', ')}.`,
+  })}`;
 }
 
 /* Step 4: Design & materials */
@@ -590,6 +607,7 @@ function quoteStep() {
           </div>`).join('')}
       </section>`).join('')}
     ${site.length ? `<p class="notice">Priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
+    ${state.planThumb ? `<section class="quote-plan"><h3>Floor plan reference</h3><img src="${state.planThumb}" alt="Floor plan"></section>` : ''}
     <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
     ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
     <h3>Not included</h3>
@@ -651,12 +669,23 @@ function emailQuote() {
 
 function renderSteps() {
   document.getElementById('steps').innerHTML = STEPS.map(([name], i) => {
-    const can = i === 0 || step1Ready();
+    const can = canReach(i);
     return `<li class="${i === state.step ? 'current' : i < state.step ? 'done' : ''}">
       <button type="button" data-action="goto" data-step="${i}" ${can ? '' : 'disabled'} ${i === state.step ? 'aria-current="step"' : ''}><span>${i < state.step ? '&#10003;' : i + 1}</span>${name}</button></li>`;
   }).join('');
   document.getElementById('step-title').textContent = STEPS[state.step][1];
   document.getElementById('step-lead').textContent = STEPS[state.step][2];
+}
+
+function renderPlanRef() {
+  const show = Boolean(state.planThumb && state.step >= 1);
+  document.getElementById('plan-ref').innerHTML = show ? `
+    <div class="plan-ref-card">
+      <div class="plan-ref-head"><p class="eyebrow">Your floor plan</p><button type="button" class="link-btn" data-open-plan>Enlarge</button></div>
+      <button type="button" class="plan-ref-img" data-open-plan aria-label="Enlarge floor plan"><img src="${state.planThumb}" alt="Your floor plan"></button>
+    </div>` : '';
+  document.getElementById('plan-float').hidden = !show;
+  document.getElementById('plan-dialog-img').src = state.planThumb || '';
 }
 
 function renderSummary() {
@@ -691,10 +720,19 @@ function render() {
   ][s]();
   renderSteps();
   renderSummary();
+  renderPlanRef();
+}
+
+// Steps open in order: home details first, then rooms, then works in every room.
+function canReach(n) {
+  if (n === 0) return true;
+  if (!step1Ready()) return false;
+  if (n <= 2) return true;
+  return scopeComplete();
 }
 
 function goTo(n) {
-  if (n < 0 || n >= STEPS.length || (n > 0 && !step1Ready())) return;
+  if (n < 0 || n >= STEPS.length || !canReach(n)) return;
   if (n >= 1) syncRenoRooms();
   state.step = n;
   save(); render();
@@ -704,6 +742,41 @@ function goTo(n) {
 /* ---------- Floor plan handling ---------- */
 
 function setStatus(text, kind = 'info') { status = { text, kind }; }
+
+const THUMB_EDGE = 1400;
+
+// Make a compressed JPEG of the plan to show beside every step. PDFs: first page via pdf.js.
+async function makeThumb(file) {
+  const toJpeg = (source, w, h) => {
+    const scale = Math.min(1, THUMB_EDGE / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  };
+  if (file.type === 'application/pdf') {
+    const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const doc = await task.promise;
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(3, THUMB_EDGE / Math.max(base.width, base.height)) });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+    await task.destroy();
+    return toJpeg(canvas, canvas.width, canvas.height);
+  }
+  const img = new Image();
+  img.src = planPreviewUrl;
+  await img.decode();
+  return toJpeg(img, img.naturalWidth, img.naturalHeight);
+}
 
 async function acceptFile(file) {
   if (!file) return;
@@ -720,7 +793,14 @@ async function acceptFile(file) {
   state.plan = { name: file.name, type: file.type, size: file.size };
   state.rooms = state.rooms.filter((r) => r.source !== 'ai');
   state.aiNotes = '';
+  state.planThumb = null;
   setStatus('');
+  save(); render();
+  try {
+    state.planThumb = await makeThumb(file);
+  } catch (err) {
+    console.warn('Could not make a preview of the plan', err);
+  }
   save(); render();
 }
 
@@ -830,7 +910,7 @@ app.addEventListener('click', (e) => {
       break;
     case 'remove-plan':
       if (planPreviewUrl) URL.revokeObjectURL(planPreviewUrl);
-      planFile = null; planPreviewUrl = null; state.plan = null; state.rooms = []; state.aiNotes = ''; setStatus('');
+      planFile = null; planPreviewUrl = null; state.plan = null; state.planThumb = null; state.rooms = []; state.aiNotes = ''; setStatus('');
       break;
     case 'read-plan': readPlan(); return;
     case 'add-room':
@@ -940,6 +1020,12 @@ app.addEventListener('drop', (e) => {
   if (!dz) return;
   e.preventDefault();
   acceptFile(e.dataTransfer.files[0]);
+});
+
+const planDialog = document.getElementById('plan-dialog');
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-plan]')) planDialog.showModal();
+  else if (e.target.closest('[data-close-plan]') || e.target === planDialog) planDialog.close();
 });
 
 document.getElementById('steps').addEventListener('click', (e) => {
