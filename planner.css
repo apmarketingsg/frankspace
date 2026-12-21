@@ -315,7 +315,7 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .quote-budget { margin: -0.6rem 0 1rem; font-size: 0.9rem; }
 .quote h3 { font-size: 1.05rem; margin-top: 1rem; }
 .quote-small { font-size: 0.8rem; color: var(--muted); margin: 1rem 0 0; }
-.quote-actions { display: flex; gap: 0.7rem; flex-wrap: wrap; }
+.quote-actions { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
 .quote.pdf-render { box-shadow: none; border: none; margin: 0; }
 
 @media print {

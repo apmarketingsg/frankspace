@@ -788,6 +788,7 @@ function quoteStep() {
     <div class="quote-actions">
       <button type="button" class="btn" data-action="submit-quote" ${state.submitted === submitKey() ? 'disabled' : ''}>${state.submitted === submitKey() ? 'Submitted to Frank Space' : 'Submit to Frank Space for discount'}</button>
       ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
+      ${state.submitted === submitKey() ? '<button type="button" class="link-btn" data-action="resubmit">Send again</button>' : ''}
     </div>
     <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.' : ''}</p>
     <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
@@ -1213,6 +1214,7 @@ app.addEventListener('click', (e) => {
       setItem(el.dataset.room, el.dataset.item, el.dataset.key, el.dataset.value);
       break;
     case 'submit-quote': submitQuote(el); return;
+    case 'resubmit': state.submitted = null; break;
     default: return;
   }
   save(); render();
