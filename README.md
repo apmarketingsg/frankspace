@@ -45,6 +45,6 @@ python3 -m http.server 8000
 
 - **Contact details:** set `CONTACT` in `rates.js` (used on the quote page; the email button stays disabled until it is set), and in `index.html` replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
-- **Rate card:** replace the illustrative prices in `rates.js` with real ones. The balcony items, the kitchen per-unit rates (cabinets, countertop, backsplash, flooring) and the wardrobe rate per ft run are tagged "Placeholder price" on screen until you remove `placeholder: true` from each one.
+- **Rate card:** replace the illustrative prices in `rates.js` with real ones. Clients see every price as final, with no tag. Items still on a made-up rate are marked `placeholder: true` in `rates.js` (balcony items, kitchen per-unit rates, wardrobe rate per ft run): search for it, put in your real rate, then delete the marker.
 - **Size-based carpentry:** kitchen cabinets assume 30% of the kitchen floor and bedroom wardrobes 20% of the bedroom floor, both 600 mm deep. Change `SIZING` in `rates.js` to adjust.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.

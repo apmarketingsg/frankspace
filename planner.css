@@ -242,7 +242,6 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .size-box .input { max-width: 140px; }
 .size-hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .scope-note { margin: 0.5rem 0 0 2rem; font-size: 0.85rem; color: var(--muted); }
-.ph-tag { display: inline-block; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 999px; background: #fbe3dc; color: #a9432a; margin-right: 0.5rem; vertical-align: middle; white-space: nowrap; }
 .scope-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0.9rem 0 0.7rem 2rem; }
 .scope-controls label { font-size: 0.8rem; color: var(--muted); display: grid; gap: 0.3rem; }
 .scope-controls select { padding: 0.55rem 0.7rem; font-size: 0.9rem; }

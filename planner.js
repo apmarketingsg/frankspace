@@ -367,7 +367,6 @@ function fromPrice(room, row) {
   if (isMeasured(row)) return quantity(room, row) == null ? null : row[2] * quantity(room, row) * condMin;
   return row[2] * condMin;
 }
-const phTag = (row) => (meta(row).placeholder ? '<span class="ph-tag">Placeholder price</span>' : '');
 function item(room, row) {
   const x = state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
   if (isChoice(row) && !optionsOf(row).includes(x.option)) return { ...x, option: optionsOf(row)[0] };
@@ -526,7 +525,7 @@ function scopeStep() {
         <label class="scope-head">
           <input type="checkbox" data-item="${row[0]}" data-room="${room.id}" ${x.on ? 'checked' : ''}>
           <strong>${esc(row[1])}</strong>
-          <span class="scope-price">${phTag(row)}${(() => {
+          <span class="scope-price">${(() => {
             if (isMeasured(row) && quantity(room, row) == null) return 'Add size above';
             return x.on ? money(price(room, row)) : `from ${money(fromPrice(room, row))}`;
           })()}</span>
@@ -655,7 +654,7 @@ function budgetStep() {
           <div class="alloc-label"><strong>${esc(r.name)}</strong><span>${money(t)}${total ? ` · ${Math.round((t / total) * 100)}%` : ''}</span></div>
           <div class="alloc-bar"><div style="width:${(t / scale) * 100}%"></div></div>
           ${selectedItems(r).length ? `<details><summary>${selectedItems(r).length} item${selectedItems(r).length > 1 ? 's' : ''}</summary>
-            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)} ${phTag(row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
+            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
         </div>`;
       }).join('')}
     </div>
@@ -716,7 +715,7 @@ function quoteStep() {
         <p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>
         ${selectedItems(r).map((row) => `
           <div class="quote-item">
-            <div class="quote-line"><span>${itemLabel(r, row)} ${phTag(row)}</span><span>${money(price(r, row))}</span></div>
+            <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></div>
             ${detailList(r, row)}
           </div>`).join('')}
       </section>`).join('')}
@@ -753,7 +752,7 @@ function quoteText() {
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
       const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
-      L.push(`- ${row[1]}${detail}: ${money(price(r, row))}${meta(row).placeholder ? ' (placeholder price)' : ''}`);
+      L.push(`- ${row[1]}${detail}: ${money(price(r, row))}`);
     });
   });
   const site = siteVisitRooms();
