@@ -63,13 +63,37 @@ module.exports = async function handler(req, res) {
   // visible to this deployment. Never shows the key itself.
   if (req.method === 'GET') {
     const similar = Object.keys(process.env).filter((k) => /gemini|google|api_?key/i.test(k));
-    return res.status(200).json({
-      key_found: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+    const key = (process.env.GEMINI_API_KEY || '').trim();
+    const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+    const report = {
+      key_found: Boolean(key),
       environment: process.env.VERCEL_ENV || 'unknown',
       branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
-      model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+      model,
       similar_variable_names: similar,
-    });
+    };
+    if (key) {
+      // Ask Gemini which models this key can use. Confirms the key works.
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          report.key_works = false;
+          report.gemini_error = `${r.status}: ${String(j?.error?.message || '').slice(0, 200)}`;
+        } else {
+          const usable = (j.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+            .map((m) => m.name.replace('models/', ''));
+          report.key_works = true;
+          report.model_available = usable.includes(model);
+          report.flash_models_you_can_use = usable.filter((n) => /flash/i.test(n)).slice(0, 15);
+        }
+      } catch (e) {
+        report.key_works = false;
+        report.gemini_error = 'Could not reach Gemini';
+      }
+    }
+    return res.status(200).json(report);
   }
 
   if (req.method !== 'POST') {
@@ -113,8 +137,11 @@ module.exports = async function handler(req, res) {
 
     if (!geminiRes.ok) {
       // Log details server-side only; never return the key or raw upstream errors.
-      console.error('Gemini error', geminiRes.status, (await geminiRes.text()).slice(0, 500));
-      return res.status(502).json({ error: 'The plan reader is unavailable' });
+      const raw = await geminiRes.text();
+      console.error('Gemini error', geminiRes.status, raw.slice(0, 500));
+      let reason = '';
+      try { reason = JSON.parse(raw)?.error?.message || ''; } catch { /* not JSON */ }
+      return res.status(502).json({ error: `The plan reader is unavailable. Gemini ${geminiRes.status}: ${reason.slice(0, 160)}`.trim() });
     }
 
     const out = await geminiRes.json();
