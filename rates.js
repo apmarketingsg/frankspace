@@ -20,16 +20,16 @@ const CONDITIONS = ['Bare / unfinished surface', 'Existing finish: overlay', 'Ex
 const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to 'floor' items
 
 /*
-  Kitchen sizing. The kitchen's floor size drives these quantities:
-    cabinet length  = floor area x carpentryShare / cabinetDepthM   (then shown in ft run)
-    countertop      = same length as the cabinets
-    backsplash area = cabinet length x backsplashHeightM            (then shown in sq ft)
-    flooring area   = the whole kitchen floor                       (shown in sq ft)
+  Size-based estimates. Built-in carpentry is priced from the room's floor size:
+    footprint  = floor area x share            (the floor the carpentry stands on)
+    run length = footprint / depthM            (then shown in ft run)
+  Kitchen: countertop runs the same length as the cabinets; backsplash area =
+  cabinet length x backsplashHeightM; flooring = the whole kitchen floor.
+  Bedrooms: wardrobe run length as above, full height.
 */
-const KITCHEN_SIZING = {
-  carpentryShare: 0.30,    // cabinets take up 30% of the kitchen floor
-  cabinetDepthM: 0.6,      // standard base cabinet depth, turns that area into a length
-  backsplashHeightM: 0.6,  // height between countertop and top cabinets
+const SIZING = {
+  kitchen: { label: 'cabinets', share: 0.30, depthM: 0.6, backsplashHeightM: 0.6 },
+  wardrobe: { label: 'built-in wardrobes', share: 0.20, depthM: 0.6 },
 };
 
 /*
@@ -58,20 +58,24 @@ const CATALOGUE = {
     ['paint', 'Painting', 850, 'grade', PAINT],
     ['floor', 'Flooring', 3200, 'floor', FLOOR],
   ],
+  // Bedroom wardrobes are priced per ft run from the bedroom's floor size (see SIZING).
+  // PLACEHOLDER rate S$270 per ft run: chosen so the size-based price lands close to the
+  // prototype's fixed wardrobe prices (S$3,600 master, S$2,900 common) for a 12 sqm master
+  // and 10 sqm common bedroom. Replace with your real rate, then delete "placeholder: true".
   master: [
     ['paint', 'Painting', 650, 'grade', PAINT],
     ['floor', 'Flooring', 1800, 'floor', FLOOR],
-    ['wardrobe', 'Wardrobe', 3600, 'grade', WARDROBE],
+    ['wardrobe', 'Built-in wardrobe (full height)', 270, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true, placeholder: true }],
     ['door', 'Door replacement', 750, 'toggle', DOOR],
   ],
   common: [
     ['paint', 'Painting', 600, 'grade', PAINT],
     ['floor', 'Flooring', 1600, 'floor', FLOOR],
-    ['wardrobe', 'Wardrobe', 2900, 'grade', WARDROBE],
+    ['wardrobe', 'Built-in wardrobe (full height)', 270, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true, placeholder: true }],
     ['door', 'Door replacement', 750, 'toggle', DOOR],
   ],
   // Kitchen: carpentry, countertop, backsplash and flooring are priced from the kitchen's
-  // floor size (see KITCHEN_SIZING). PLACEHOLDER unit rates: replace with real ones,
+  // floor size (see SIZING). PLACEHOLDER unit rates: replace with real ones,
   // then delete "placeholder: true".
   kitchen: [
     ['cab', 'Kitchen cabinets (top and bottom)', 400, 'measured', ['Site measurement and layout confirmation', 'Selection of cabinet colours and finishes', 'Supply of selected cabinet materials and standard hardware', 'Cabinet fabrication', 'Delivery, installation and adjustments'],

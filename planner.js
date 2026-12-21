@@ -319,13 +319,36 @@ const hasGrade = (row) => ['grade', 'floor'].includes(row[3]) || (isMeasured(row
 const hasCond = (row) => row[3] === 'floor' || (isMeasured(row) && Boolean(meta(row).condition));
 const FT_PER_M = 3.28084;
 
+const r1 = (n) => Math.round(n * 10) / 10;
+const r2 = (n) => Math.round(n * 100) / 100;
+// Footprint and run length of built-in carpentry for a floor size.
+function runOf(sqm, sz) {
+  const area = sqm * sz.share;
+  const m = area / sz.depthM;
+  return { area, m, ft: m * FT_PER_M };
+}
+const sizingFor = (room) => (roomItems(room).some((r) => meta(r).measure === 'wardrobeRun') ? SIZING.wardrobe : SIZING.kitchen);
+// One line that shows the estimate, step by step.
+function workingText(room) {
+  const sqm = Number(room.sqm);
+  const sz = sizingFor(room);
+  const run = runOf(sqm, sz);
+  return `${cap(sz.label)} take up ${Math.round(sz.share * 100)}% of the floor: ${Math.round(sz.share * 100)}% × ${sqm} sqm = ${r2(run.area)} sqm. `
+    + `At a standard ${sz.depthM * 1000} mm depth, that is ${r2(run.area)} ÷ ${sz.depthM} = ${r1(run.m)} m, about ${r1(run.ft)} ft run.`;
+}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Quantity for a measured item, from the room's floor size. Null if the size is unknown.
 function quantity(room, row) {
   if (!isMeasured(row)) return null;
   const sqm = Number(room.sqm);
   if (!sqm) return null;
-  const runM = (sqm * KITCHEN_SIZING.carpentryShare) / KITCHEN_SIZING.cabinetDepthM;
-  const q = { cabinetRun: runM * FT_PER_M, backsplash: runM * KITCHEN_SIZING.backsplashHeightM * SQFT_PER_SQM, floor: sqm * SQFT_PER_SQM }[meta(row).measure];
+  const k = runOf(sqm, SIZING.kitchen);
+  const q = {
+    cabinetRun: k.ft,
+    backsplash: k.m * SIZING.kitchen.backsplashHeightM * SQFT_PER_SQM,
+    wardrobeRun: runOf(sqm, SIZING.wardrobe).ft,
+    floor: sqm * SQFT_PER_SQM,
+  }[meta(row).measure];
   return Math.round(q * 10) / 10;
 }
 const qtyText = (room, row) => (quantity(room, row) == null ? '' : `about ${quantity(room, row)} ${meta(row).unit}`);
@@ -377,7 +400,7 @@ function detailLines(room, row) {
   if (isMeasured(row) && quantity(room, row) != null) {
     const basis = meta(row).measure === 'floor'
       ? `the whole ${room.sqm} sqm floor`
-      : `cabinets covering ${Math.round(KITCHEN_SIZING.carpentryShare * 100)}% of the ${room.sqm} sqm floor`;
+      : `${sizingFor(room).label} covering ${Math.round(sizingFor(room).share * 100)}% of the ${room.sqm} sqm floor at ${sizingFor(room).depthM * 1000} mm deep`;
     lines.unshift(`Quantity: ${qtyText(room, row)}, based on ${basis}`);
   }
   if (hasCond(row)) {
@@ -456,7 +479,7 @@ function roomsStep() {
 /* Step 3: Scope of works */
 function sizeBox(room) {
   const sqm = Number(room.sqm);
-  const runFt = sqm ? Math.round(((sqm * KITCHEN_SIZING.carpentryShare) / KITCHEN_SIZING.cabinetDepthM) * FT_PER_M * 10) / 10 : null;
+  const kitchen = sizingFor(room) === SIZING.kitchen;
   return `
   <div class="size-box">
     <label for="room-size">${esc(room.name)} floor size</label>
@@ -465,8 +488,10 @@ function sizeBox(room) {
       <span class="unit-convert">sqm${sqm ? ` · about ${Math.round(sqm * SQFT_PER_SQM)} sq ft` : ''}</span>
     </div>
     <p class="size-hint">${sqm
-      ? `We estimate the cabinets cover ${Math.round(KITCHEN_SIZING.carpentryShare * 100)}% of this floor: about ${runFt} ft run. Countertop, backsplash and flooring are worked out from the same size. Our designer confirms the exact layout on site.`
-      : 'We price your kitchen from its floor size. You will find it on your floor plan, or multiply the length by the width in metres.'}</p>
+      ? `<strong>How we estimate:</strong> ${workingText(room)}${kitchen
+        ? ` The countertop runs the same length, the backsplash is that length × ${SIZING.kitchen.backsplashHeightM * 1000} mm high, and flooring covers the whole ${sqm} sqm.`
+        : ''} Our designer confirms the exact layout on site.`
+      : `We price ${kitchen ? 'your kitchen' : 'built-in wardrobes'} from this room's floor size. You will find it on your floor plan, or multiply the length by the width in metres.`}</p>
   </div>`;
 }
 
