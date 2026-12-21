@@ -21,8 +21,14 @@ const CONDITION_FACTOR = [1, 0.92, 1.32]; // matches CONDITIONS, applied to 'flo
 
 /*
   Work items per room category.
-  Each item: [id, name, base price S$, kind, included scope]
-  kind: 'grade' = Standard/Premium choice, 'floor' = grade plus existing condition, 'toggle' = fixed price
+  Each item: [id, name, price, kind, included scope, extras]
+  kind:
+    'grade'  = Standard/Premium choice; price is the Standard price in S$
+    'floor'  = grade plus existing floor condition
+    'toggle' = one fixed price
+    'choice' = the client picks one named option; price is { 'Option name': S$, ... }
+  extras (optional): { note: 'shown to the client under the item', placeholder: true }
+    placeholder: true tags the price on screen as a placeholder. Remove it once the real rate is in.
 */
 const PAINT = ['Surface preparation and protection', 'Supply of selected paint and consumables', 'Painting of agreed wall and ceiling surfaces', 'Touch-ups and clean-up'];
 const FLOOR = ['Site protection and preparation', 'Selected floor finish and consumables', 'Laying or installation, and finishing', 'Debris removal where applicable'];
@@ -58,6 +64,40 @@ const CATALOGUE = {
     ['sink', 'Kitchen sink installation (labour only)', 420, 'toggle', ['Removal of existing sink where applicable', 'Installation of customer-supplied kitchen sink', 'Basic connection to existing supply and waste points', 'Testing for leaks; sink and tap purchase excluded']],
     ['paint', 'Painting', 700, 'grade', PAINT],
   ],
+  // PLACEHOLDER PRICES: the balcony rates below are round numbers to make the planner work.
+  // Replace them with Frank Space's real rates, then delete "placeholder: true".
+  balcony: [
+    ['bfloor', 'Balcony flooring', {
+      'Tiles, laid over existing': 1000,
+      'Tiles, hack and replace existing': 1500,
+      'Composite decking': 2000,
+    }, 'choice', [
+      'Site protection and preparation',
+      'Check of floor falls so rainwater drains properly',
+      'Supply and installation of the selected finish',
+      'Sealing at the door threshold and edges',
+      'Debris removal where applicable',
+    ], {
+      placeholder: true,
+      note: 'Tiles are the practical choice: non-slip outdoor tiles. Composite decking gives a warm wood look but, unlike real timber, does not rot, warp or need oiling in our rain and humidity. Leave this unticked to keep your existing floor.',
+    }],
+    ['bpaint', 'Painting (weather-resistant)', 500, 'toggle', [
+      'Surface preparation and protection',
+      'Supply of exterior-grade, weather-resistant paint',
+      'Painting of balcony walls and ceiling',
+      'Touch-ups and clean-up',
+    ], { placeholder: true }],
+    ['bfeature', 'Feature wall cladding', 1000, 'grade', [
+      'Site measurement',
+      'Supply of timber-look or stone-look outdoor cladding panels',
+      'Installation on one wall, with edge trims',
+    ], { placeholder: true, note: 'Standard is a timber-look panel; Premium covers stone-look or larger walls.' }],
+    ['grille', 'Invisible grilles', 1000, 'toggle', [
+      'Site measurement',
+      'Supply and installation of invisible grille cables and tracks',
+      'Tension check and safety test',
+    ], { placeholder: true, note: 'Popular for child and pet safety. Final price depends on the balcony width, confirmed when we measure on site.' }],
+  ],
   bath: [
     ['wc', 'WC and basin installation (labour only)', 600, 'toggle', WC],
     ['shower', 'Shower fittings installation (labour only)', 320, 'toggle', SHOWER],
@@ -75,12 +115,21 @@ const ROOM_CATEGORY = {
   'Kitchen': 'kitchen',
   'Master bathroom': 'bath',
   'Bathroom': 'bath',
+  'Balcony': 'balcony',
+};
+
+// Extra guidance shown on the scope of works page for a room category
+const ROOM_NOTES = {
+  balcony: {
+    Condo: 'Most condos control changes that alter how the building looks from outside, such as balcony screens, grilles and sometimes flooring. Works need approval from your condo management (MCST) before they start; we help with the application. New flooring laid over old also raises the floor slightly, so we check the door threshold and drainage on site.',
+    HDB: 'New flooring laid over old raises the floor slightly, so we check the door threshold and drainage on site. Works follow HDB guidelines.',
+  },
 };
 
 // Rooms offered when no floor plan was read
 const DEFAULT_ROOMS = {
   HDB: ['Living & dining', 'Master bedroom', 'Bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom'],
-  Condo: ['Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom'],
+  Condo: ['Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom', 'Balcony'],
 };
 
 // Design themes.
@@ -108,7 +157,8 @@ const BASE_EXCLUSIONS = [
   'False ceilings and feature walls',
   'Structural changes and wall demolition',
   'Plumbing alterations and relocation of pipework',
-  'Spaces marked "priced after site visit", such as the service yard or balcony',
+  'Spaces marked "priced after site visit", such as the service yard or A/C ledge',
+  'Balcony screens or glass enclosures',
   'Bathroom shower screens',
   'Appliances and appliance installation',
   'Loose furniture and decor',

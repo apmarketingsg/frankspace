@@ -310,8 +310,16 @@ const chosenRooms = () => state.reno.filter((r) => r.on && catOf(r));
 const siteVisitRooms = () => state.reno.filter((r) => r.on && !catOf(r));
 
 const itemKey = (room, row) => room.id + '|' + row[0];
+const isChoice = (row) => row[3] === 'choice';
+const optionsOf = (row) => Object.keys(row[2]);
+const cheapestOption = (row) => optionsOf(row).reduce((a, k) => (row[2][k] < row[2][a] ? k : a));
+const meta = (row) => row[5] || {};
+const fromPrice = (row) => (isChoice(row) ? Math.min(...Object.values(row[2])) : row[2] * (row[3] === 'floor' ? Math.min(...CONDITION_FACTOR) : 1));
+const phTag = (row) => (meta(row).placeholder ? '<span class="ph-tag">Placeholder price</span>' : '');
 function item(room, row) {
-  return state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
+  const x = state.items[itemKey(room, row)] || { on: false, grade: 'Standard', condition: defaultCondition() };
+  if (isChoice(row) && !optionsOf(row).includes(x.option)) return { ...x, option: optionsOf(row)[0] };
+  return x;
 }
 function setItem(roomId, itemId, key, val) {
   const room = state.reno.find((r) => r.id === roomId);
@@ -321,6 +329,7 @@ function setItem(roomId, itemId, key, val) {
 function price(room, row, override = {}) {
   const x = { ...item(room, row), ...override };
   if (!x.on) return 0;
+  if (isChoice(row)) return Math.round(row[2][x.option]);
   let p = row[2];
   if (row[3] !== 'toggle' && x.grade === 'Premium') p *= PREMIUM_FACTOR;
   if (row[3] === 'floor') p *= CONDITION_FACTOR[x.condition] ?? 1;
@@ -352,7 +361,8 @@ const detailList = (room, row) => `<ul class="subscopes">${detailLines(room, row
 const itemLabel = (room, row) => {
   const x = item(room, row);
   const bits = [];
-  if (row[3] !== 'toggle') bits.push(x.grade);
+  if (isChoice(row)) bits.push(x.option);
+  else if (row[3] !== 'toggle') bits.push(x.grade);
   if (row[3] === 'floor') bits.push(CONDITIONS[x.condition].toLowerCase());
   return esc(row[1]) + (bits.length ? ` <span class="muted">(${esc(bits.join(', '))})</span>` : '');
 };
@@ -434,11 +444,13 @@ function scopeStep() {
         <label class="scope-head">
           <input type="checkbox" data-item="${row[0]}" data-room="${room.id}" ${x.on ? 'checked' : ''}>
           <strong>${esc(row[1])}</strong>
-          <span class="scope-price">${x.on ? money(price(room, row)) : `from ${money(row[2] * (row[3] === 'floor' ? Math.min(...CONDITION_FACTOR) : 1))}`}</span>
+          <span class="scope-price">${phTag(row)}${x.on ? money(price(room, row)) : `from ${money(fromPrice(row))}`}</span>
         </label>
+        ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
-          ${row[3] !== 'toggle' ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
+          ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(row[2][o])})</option>`).join('')}</select></label>` : ''}
+          ${row[3] !== 'toggle' && !isChoice(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
           ${row[3] === 'floor' ? `<label>Existing condition<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${CONDITIONS.map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
         </div>
         <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
@@ -450,6 +462,7 @@ function scopeStep() {
       const nxt = left.find((r) => rooms.indexOf(r) > idx) || left[0];
       return nxt && selectedItems(room).length ? `<button type="button" class="link-btn next-room" data-action="tab" data-id="${nxt.id}">Next room to do: ${esc(nxt.name)} &rarr;</button>` : '';
     })()}
+    ${ROOM_NOTES[catOf(room)] ? `<p class="notice">${esc(ROOM_NOTES[catOf(room)][state.property] || '')}</p>` : ''}
     <p class="notice">Works are subject to ${authority()} rules and checks on site. Electrical works, plumbing changes and other excluded items are assessed separately.</p>
   </section>
   ${stepNav({
@@ -513,8 +526,12 @@ function budgetStep() {
   const savings = [];
   if (b && total > b) {
     rooms.forEach((r) => selectedItems(r).forEach((row) => {
-      if (row[3] !== 'toggle' && item(r, row).grade === 'Premium') {
-        savings.push({ r, row, save: price(r, row) - price(r, row, { grade: 'Standard' }) });
+      if (isChoice(row)) {
+        const cheap = cheapestOption(row);
+        const save = price(r, row) - price(r, row, { option: cheap });
+        if (save > 0) savings.push({ r, row, save, key: 'option', value: cheap, label: `Switch to ${cheap}` });
+      } else if (row[3] !== 'toggle' && item(r, row).grade === 'Premium') {
+        savings.push({ r, row, save: price(r, row) - price(r, row, { grade: 'Standard' }), key: 'grade', value: 'Standard', label: 'Switch to Standard' });
       }
     }));
     savings.sort((a, c) => c.save - a.save);
@@ -550,7 +567,7 @@ function budgetStep() {
           <div class="alloc-label"><strong>${esc(r.name)}</strong><span>${money(t)}${total ? ` · ${Math.round((t / total) * 100)}%` : ''}</span></div>
           <div class="alloc-bar"><div style="width:${(t / scale) * 100}%"></div></div>
           ${selectedItems(r).length ? `<details><summary>${selectedItems(r).length} item${selectedItems(r).length > 1 ? 's' : ''}</summary>
-            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
+            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)} ${phTag(row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
         </div>`;
       }).join('')}
     </div>
@@ -560,9 +577,9 @@ function budgetStep() {
   ${savings.length ? `
   <section class="panel">
     <h2>Ways to bring it back within budget</h2>
-    <p class="panel-hint">Switching these from Premium to Standard saves the most. You can always change your mind.</p>
+    <p class="panel-hint">These switches save the most. You can always change your mind.</p>
     <ul class="savings">
-      ${savings.slice(0, 5).map((s) => `<li><span>${esc(s.r.name)}: ${esc(s.row[1])}</span><span class="save">Save ${money(s.save)}</span><button type="button" class="btn btn-small btn-outline" data-action="downgrade" data-room="${s.r.id}" data-item="${s.row[0]}">Switch to Standard</button></li>`).join('')}
+      ${savings.slice(0, 5).map((s) => `<li><span>${esc(s.r.name)}: ${esc(s.row[1])}</span><span class="save">Save ${money(s.save)}</span><button type="button" class="btn btn-small btn-outline" data-action="downgrade" data-room="${s.r.id}" data-item="${s.row[0]}" data-key="${s.key}" data-value="${esc(s.value)}">${esc(s.label)}</button></li>`).join('')}
     </ul>
   </section>` : ''}
 
@@ -611,7 +628,7 @@ function quoteStep() {
         <p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>
         ${selectedItems(r).map((row) => `
           <div class="quote-item">
-            <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></div>
+            <div class="quote-line"><span>${itemLabel(r, row)} ${phTag(row)}</span><span>${money(price(r, row))}</span></div>
             ${detailList(r, row)}
           </div>`).join('')}
       </section>`).join('')}
@@ -647,7 +664,8 @@ function quoteText() {
     L.push('', `${r.name} (${themeOf(state.styles[r.id]).name}): ${money(roomTotal(r))}`);
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
-      L.push(`- ${row[1]}${row[3] !== 'toggle' ? ', ' + x.grade : ''}${row[3] === 'floor' ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}: ${money(price(r, row))}`);
+      const detail = isChoice(row) ? ', ' + x.option : `${row[3] !== 'toggle' ? ', ' + x.grade : ''}${row[3] === 'floor' ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}`;
+      L.push(`- ${row[1]}${detail}: ${money(price(r, row))}${meta(row).placeholder ? ' (placeholder price)' : ''}`);
     });
   });
   const site = siteVisitRooms();
@@ -957,7 +975,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'downgrade':
-      setItem(el.dataset.room, el.dataset.item, 'grade', 'Standard');
+      setItem(el.dataset.room, el.dataset.item, el.dataset.key, el.dataset.value);
       break;
     case 'print': window.print(); return;
     case 'email': emailQuote(); return;

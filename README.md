@@ -45,5 +45,5 @@ python3 -m http.server 8000
 
 - **Contact details:** set `CONTACT` in `rates.js` (used on the quote page; the email button stays disabled until it is set), and in `index.html` replace `[PHONE]` and `[EMAIL]` in the contact section. Each appears twice: once in the link (`tel:` / `mailto:`) and once as visible text. Write the phone link without spaces, for example `tel:+6561234567`.
 - **Contact details:** add phone, WhatsApp, email, address and business registration details to the footer.
-- **Rate card:** replace the illustrative prices in `rates.js` with real ones.
+- **Rate card:** replace the illustrative prices in `rates.js` with real ones. The balcony items are tagged "Placeholder price" on screen until you remove `placeholder: true` from each one.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.

@@ -237,6 +237,8 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .scope-head strong { flex: 1; color: var(--navy); }
 .scope-price { font-weight: 600; color: var(--navy); }
 .scope:not(.on) .scope-price { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
+.scope-note { margin: 0.5rem 0 0 2rem; font-size: 0.85rem; color: var(--muted); }
+.ph-tag { display: inline-block; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 999px; background: #fbe3dc; color: #a9432a; margin-right: 0.5rem; vertical-align: middle; white-space: nowrap; }
 .scope-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0.9rem 0 0.7rem 2rem; }
 .scope-controls label { font-size: 0.8rem; color: var(--muted); display: grid; gap: 0.3rem; }
 .scope-controls select { padding: 0.55rem 0.7rem; font-size: 0.9rem; }
@@ -348,6 +350,7 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .theme-gallery { grid-template-columns: repeat(2, 1fr); }
   .scope-controls { grid-template-columns: 1fr; margin-left: 0; }
   .scope details { margin-left: 0; }
+  .scope-note { margin-left: 0; }
   .quote-meta { text-align: left; }
   .room-row { grid-template-columns: 1fr 1fr 36px; }
   .room-row .size-cell { grid-column: 1 / 3; }
