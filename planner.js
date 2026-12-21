@@ -885,7 +885,7 @@ const LOCK = '<svg class="locked-icon" viewBox="0 0 24 24" aria-label="Sign in n
 function renderAuthArea() {
   const u = Auth.user;
   document.getElementById('auth-area').innerHTML = u
-    ? `<span class="auth-email" title="${esc(u.email || '')}">${esc(u.email || 'Signed in')}</span><button type="button" class="link-btn" id="sign-out">Sign out</button>`
+    ? `<span class="auth-email" title="${esc(u.email || '')}">${esc((u.user_metadata || {}).full_name || u.email || 'Signed in')}</span><button type="button" class="link-btn" id="sign-out">Sign out</button>`
     : '<button type="button" class="link-btn" id="sign-in">Sign in</button>';
 }
 
@@ -898,6 +898,8 @@ function saveQuoteSoon() {
     const { error } = await Auth.db.from('quotes').upsert({
       user_id: Auth.user.id,
       email: Auth.user.email,
+      full_name: (Auth.user.user_metadata || {}).full_name || null,
+      phone: (Auth.user.user_metadata || {}).phone || null,
       ref: state.quoteRef,
       property: homeLabel(),
       total: grandTotal(),
@@ -1293,7 +1295,7 @@ document.getElementById('reset').addEventListener('click', () => {
 });
 
 document.getElementById('auth-area').addEventListener('click', (e) => {
-  if (e.target.id === 'sign-in') Auth.open('header');
+  if (e.target.id === 'sign-in') Auth.open('header', 'signin');
   if (e.target.id === 'sign-out') Auth.signOut();
 });
 

@@ -43,7 +43,7 @@
           <p class="eyebrow">Your plan so far</p>
           <dl id="summary"></dl>
         </div>
-        <p class="summary-note">Your answers stay in this browser while you plan. Uploading a floor plan and seeing your quote need a free sign-in with your email; your quote is then saved to your account for our follow-up call.</p>
+        <p class="summary-note">Your answers stay in this browser while you plan. Uploading a floor plan and seeing your quote need a free account; your quote is then saved to your account for our follow-up call.</p>
       </aside>
     </div>
   </main>
@@ -63,26 +63,33 @@
       <p class="eyebrow">Free account</p>
       <h2 id="login-title">Sign in to Frank Space</h2>
       <p class="login-lead" id="login-lead"></p>
-      <div data-stage="email">
-        <label for="login-email">Your email</label>
-        <input type="email" id="login-email" class="input" autocomplete="email" placeholder="you@example.com" required>
-        <button type="button" class="btn" data-login="send">Email me a sign-in link</button>
-        <p class="login-small">No password needed. New here? This creates your account.</p>
+      <div class="login-tabs" role="tablist">
+        <button type="button" class="login-tab" data-login="mode-register" role="tab">Create account</button>
+        <button type="button" class="login-tab" data-login="mode-signin" role="tab">Sign in</button>
       </div>
-      <div data-stage="code" hidden>
-        <p class="login-check">Check your inbox</p>
-        <p class="login-small">We sent a sign-in link to <strong id="login-sent-to"></strong>. Open the email <strong>on this device</strong> and click <strong>Sign in</strong>. The planner opens signed in, with your plan as you left it.</p>
-        <p class="login-small">Not there after a minute? Check your spam folder.</p>
-        <details class="login-code-box">
-          <summary>Got a 6-digit code instead?</summary>
-          <label for="login-code">Sign-in code</label>
-          <input type="text" id="login-code" class="input login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
-          <button type="button" class="btn" data-login="verify">Sign in</button>
-        </details>
-        <button type="button" class="link-btn" data-login="back">Use a different email or send a new link</button>
+      <div data-stage="register">
+        <label for="reg-name">Full name</label>
+        <input type="text" id="reg-name" class="input" autocomplete="name" placeholder="Tan Mei Ling" maxlength="120" required>
+        <label for="reg-phone">Mobile number</label>
+        <input type="tel" id="reg-phone" class="input" autocomplete="tel" placeholder="+65 9123 4567" maxlength="30" required>
+        <label for="reg-email">Email</label>
+        <input type="email" id="reg-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+        <label for="reg-password">Password</label>
+        <input type="password" id="reg-password" class="input" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
+        <button type="submit" class="btn" data-login="register">Create account</button>
+        <p class="login-small">Already registered? <button type="button" class="link-btn" data-login="mode-signin">Sign in instead</button></p>
+      </div>
+      <div data-stage="signin" hidden>
+        <label for="login-email">Email</label>
+        <input type="email" id="login-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" class="input" autocomplete="current-password" required>
+        <button type="submit" class="btn" data-login="signin">Sign in</button>
+        <p class="login-small">New here? <button type="button" class="link-btn" data-login="mode-register">Create an account</button></p>
+        <p class="login-small">Forgot your password? Call or email us and we will reset it for you.</p>
       </div>
       <p class="login-status status" hidden></p>
-      <p class="login-small muted">We use your email only to save your plan and contact you about your renovation.</p>
+      <p class="login-small muted">We use your details only to save your plan and contact you about your renovation.</p>
     </form>
   </dialog>
 

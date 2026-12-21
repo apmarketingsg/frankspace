@@ -1,7 +1,8 @@
 /*
-  Frank Space sign-in (Supabase Auth).
-  Clients sign in with their email: we send a sign-in link (and a 6-digit code once the
-  email template includes {{ .Token }}, which needs custom SMTP in Supabase).
+  Frank Space accounts (Supabase Auth, email and password).
+  Clients register with their name, mobile number, email and password, then sign in
+  with email and password. Name and phone are stored with the account and copied into
+  the private profiles table by a database trigger.
   The URL and publishable key below are public by design: they only allow what the
   database's row level security lets a signed-in client do (read and save their own quotes).
 */
@@ -10,12 +11,13 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_O1QI9DLRzo0OlN5wPLPeFg_UmR2q_Qy
 
 const Auth = (() => {
   const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   }) : null;
 
   let session = null;
   const listeners = [];
   let pending = null; // { resolve } while the dialog is open
+  const dlg = document.getElementById('login-dialog');
 
   const notify = () => listeners.forEach((fn) => fn(session));
   const ready = client
@@ -26,101 +28,132 @@ const Auth = (() => {
     client.auth.onAuthStateChange((_event, s) => {
       session = s;
       notify();
-      if (s && pending) finish(true);
+      if (s && (pending || dlg.open)) finish(true);
     });
   }
 
   /* ---------- Dialog ---------- */
-  const dlg = document.getElementById('login-dialog');
   const $ = (sel) => dlg.querySelector(sel);
-  let email = '';
+  let mode = 'register';
 
   const REASONS = {
-    plan: ['Sign in to upload your floor plan', 'Our AI reads your plan and sizes every room. Sign in with your email so we can keep your plan safe and get back to you.'],
-    quote: ['Sign in to see your quote', 'Your quote is saved to your account, so you can come back to it and our team can call you about it. Your plan so far stays as it is.'],
-    header: ['Sign in to Frank Space', 'Save your plan and quote to your account.'],
+    plan: ['Create a free account to upload your floor plan', 'Our AI reads your plan and sizes every room. Your account keeps your plan safe so our team can get back to you.'],
+    quote: ['Create a free account to see your quote', 'Your quote is saved to your account, so you can come back to it and our team can call you about it. Your plan so far stays as it is.'],
+    header: ['Your Frank Space account', 'Save your plan and quote to your account.'],
   };
 
-  function show(stage, message = '', kind = 'info') {
-    $('[data-stage="email"]').hidden = stage !== 'email';
-    $('[data-stage="code"]').hidden = stage !== 'code';
+  function status(message = '', kind = 'info') {
     const st = $('.login-status');
     st.textContent = message;
     st.className = `login-status status ${kind}`;
     st.hidden = !message;
   }
 
-  function open(reason = 'header') {
+  function setMode(m, keepStatus = false) {
+    mode = m;
+    $('[data-stage="register"]').hidden = m !== 'register';
+    $('[data-stage="signin"]').hidden = m !== 'signin';
+    dlg.querySelectorAll('.login-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.login === `mode-${m}`)));
+    // Carry the email across so clients don't type it twice.
+    const from = m === 'signin' ? '#reg-email' : '#login-email';
+    const to = m === 'signin' ? '#login-email' : '#reg-email';
+    if (!$(to).value) $(to).value = $(from).value;
+    if (!keepStatus) status();
+    setTimeout(() => {
+      const first = m === 'register' ? (['#reg-name', '#reg-phone', '#reg-email', '#reg-password'].find((id) => !$(id).value) || '#reg-name') : ($('#login-email').value ? '#login-password' : '#login-email');
+      $(first).focus();
+    }, 50);
+  }
+
+  function open(reason = 'header', startMode = 'register') {
     const [title, lead] = REASONS[reason] || REASONS.header;
     $('#login-title').textContent = title;
     $('#login-lead').textContent = lead;
-    show('email');
+    setMode(startMode);
     if (!dlg.open) dlg.showModal();
-    setTimeout(() => $('#login-email').focus(), 50);
   }
 
   function finish(ok) {
     if (dlg.open) dlg.close();
+    $('#reg-password').value = '';
+    $('#login-password').value = '';
     const p = pending;
     pending = null;
     if (p) p.resolve(ok);
   }
 
-  async function sendCode() {
-    email = $('#login-email').value.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { show('email', 'Please enter a valid email address.', 'warn'); return; }
-    if (!client) { show('email', 'Sign-in is not available right now. Please try again later.', 'warn'); return; }
-    const btn = $('[data-login="send"]');
-    btn.disabled = true;
-    const { error } = await client.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname },
-    });
-    btn.disabled = false;
-    if (error) {
-      const wait = /rate|seconds|too many/i.test(error.message);
-      show('email', wait ? 'Too many sign-in emails in a short time. Please wait a minute and try again.' : `We could not send the email (${error.message}).`, 'warn');
-      return;
-    }
-    $('#login-sent-to').textContent = email;
-    $('#login-code').value = '';
-    show('code');
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const cleanPhone = (v) => v.replace(/[\s()-]/g, '');
+  const PHONE_RE = /^\+?\d{8,15}$/;
+
+  function busy(on) {
+    dlg.querySelectorAll('button[type="submit"]').forEach((b) => { b.disabled = on; });
   }
 
-  async function verify() {
-    const token = $('#login-code').value.replace(/\D/g, '');
-    if (token.length < 6) { show('code', 'Please enter the code from the email.', 'warn'); return; }
-    const btn = $('[data-login="verify"]');
-    btn.disabled = true;
-    const { error } = await client.auth.verifyOtp({ email, token, type: 'email' });
-    btn.disabled = false;
-    if (error) show('code', 'That code did not work. Check the latest email, or send a new code.', 'warn');
-    // On success onAuthStateChange closes the dialog.
+  async function register() {
+    const fullName = $('#reg-name').value.trim().replace(/\s+/g, ' ');
+    const phone = cleanPhone($('#reg-phone').value.trim());
+    const email = $('#reg-email').value.trim().toLowerCase();
+    const password = $('#reg-password').value;
+    if (fullName.length < 2) return status('Please enter your full name.', 'warn');
+    if (!PHONE_RE.test(phone)) return status('Please enter a valid mobile number, for example +65 9123 4567.', 'warn');
+    if (!EMAIL_RE.test(email)) return status('Please enter a valid email address.', 'warn');
+    if (password.length < 8) return status('Please choose a password of at least 8 characters.', 'warn');
+    if (!client) return status('Sign-in is not available right now. Please try again later.', 'warn');
+
+    busy(true);
+    const { data, error } = await client.auth.signUp({ email, password, options: { data: { full_name: fullName, phone } } });
+    busy(false);
+    if (error) {
+      if (/already|registered|exists/i.test(error.message)) {
+        $('#login-email').value = email;
+        setMode('signin', true);
+        return status('That email already has an account. Please sign in with your password.', 'warn');
+      }
+      if (/password/i.test(error.message)) return status(`Please choose a stronger password (${error.message}).`, 'warn');
+      if (/rate|seconds|too many/i.test(error.message)) return status('Too many attempts in a short time. Please wait a minute and try again.', 'warn');
+      return status(`We could not create your account (${error.message}).`, 'warn');
+    }
+    // With email confirmation switched off, sign-up returns a session and onAuthStateChange closes the dialog.
+    if (!data.session) {
+      // Supabase hides existing accounts on sign-up by returning a user with no identities.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        $('#login-email').value = email;
+        setMode('signin', true);
+        return status('That email already has an account. Please sign in with your password.', 'warn');
+      }
+      const { error: e2 } = await client.auth.signInWithPassword({ email, password });
+      if (e2) status('Your account is created. Please check your email to confirm it, then sign in.', 'info');
+    }
+  }
+
+  async function signIn() {
+    const email = $('#login-email').value.trim().toLowerCase();
+    const password = $('#login-password').value;
+    if (!EMAIL_RE.test(email)) return status('Please enter a valid email address.', 'warn');
+    if (!password) return status('Please enter your password.', 'warn');
+    if (!client) return status('Sign-in is not available right now. Please try again later.', 'warn');
+    busy(true);
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    busy(false);
+    if (!error) return; // onAuthStateChange closes the dialog
+    if (/not confirmed/i.test(error.message)) return status('Your email is not confirmed yet. Please check your inbox, or contact us and we will activate your account.', 'warn');
+    if (/rate|seconds|too many/i.test(error.message)) return status('Too many attempts in a short time. Please wait a minute and try again.', 'warn');
+    status('That email and password do not match. New here? Create an account instead.', 'warn');
   }
 
   dlg.addEventListener('click', (e) => {
     const a = e.target.closest('[data-login]');
     if (e.target === dlg || (a && a.dataset.login === 'close')) { finish(false); return; }
     if (!a) return;
-    if (a.dataset.login === 'send') sendCode();
-    if (a.dataset.login === 'verify') verify();
-    if (a.dataset.login === 'back') show('email');
+    if (a.dataset.login === 'mode-register') setMode('register');
+    if (a.dataset.login === 'mode-signin') setMode('signin');
   });
   dlg.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!$('[data-stage="email"]').hidden) sendCode(); else verify();
+    if (mode === 'register') register(); else signIn();
   });
   dlg.addEventListener('cancel', () => finish(false));
-
-  // Arrived from an email link that failed (expired, already used, or opened by an email scanner).
-  const hashParams = new URLSearchParams(location.hash.slice(1));
-  if (hashParams.get('error_code') || hashParams.get('error')) {
-    history.replaceState(null, '', location.pathname + location.search);
-    setTimeout(() => {
-      open('header');
-      show('email', 'That sign-in link has expired or was already used. Please enter your email again for a fresh link, and open only the newest email.', 'warn');
-    }, 300);
-  }
 
   /* ---------- Public ---------- */
   return {

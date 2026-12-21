@@ -376,10 +376,9 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .login-form .btn { justify-self: start; }
 .login-lead { margin: 0 0 0.4rem; color: var(--muted); }
 .login-small { margin: 0; font-size: 0.85rem; color: var(--muted); }
-.login-code { letter-spacing: 0.3em; font-size: 1.2rem; max-width: 200px; }
 .planner-steps .locked-icon { width: 13px; height: 13px; margin-left: 0.35rem; vertical-align: -1px; opacity: 0.7; }
 @media (max-width: 720px) { .auth-area .auth-email { display: none; } }
-.login-check { margin: 0; font-family: var(--serif); font-size: 1.15rem; color: var(--navy); }
-.login-code-box { border-top: 1px solid var(--line); padding-top: 0.6rem; }
-.login-code-box summary { cursor: pointer; font-size: 0.9rem; color: var(--coral); font-weight: 600; }
-.login-code-box[open] { display: grid; gap: 0.6rem; }
+.login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; background: var(--line); padding: 0.25rem; border-radius: 999px; margin-bottom: 0.4rem; }
+.login-tab { border: none; background: transparent; padding: 0.5rem 0.8rem; border-radius: 999px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.login-tab[aria-selected="true"] { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(20, 28, 48, 0.12); }
+.login-form .link-btn { font-size: inherit; }

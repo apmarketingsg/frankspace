@@ -49,18 +49,19 @@ python3 -m http.server 8000
 - **Size-based carpentry:** kitchen cabinets assume 30% of the kitchen floor and bedroom wardrobes 20% of the bedroom floor, both 600 mm deep. Change `SIZING` in `rates.js` to adjust.
 - **Content check:** confirm the stage descriptions match how Frank Space actually works, especially permits, payment milestones and warranty terms.
 
-## Sign-in (Supabase)
+## Accounts (Supabase)
 
-- Uploading a floor plan and opening "Your quote" need a free sign-in. Clients enter their email and click the sign-in link we send. A 6-digit code is also accepted once the email template includes it (needs custom SMTP, see below).
-- Supabase project: `frankspace` (Singapore). The project URL and publishable key are in `auth.js` and `api/_auth.js`. They are public by design; the database only lets a signed-in client read and save their own quotes.
-- Every quote a signed-in client opens is saved to the `quotes` table (email, reference, total, full plan, quote text). See it in Supabase: Table Editor, `quotes`.
+- Uploading a floor plan and opening "Your quote" need a free account. Clients register with their full name, mobile number, email and a password (at least 8 characters), then sign in with email and password.
+- Supabase project: `frankspace` (Singapore). The project URL and publishable key are in `auth.js` and `api/_auth.js`. They are public by design; the database only lets a signed-in client read and save their own profile and quotes.
+- Client details: Table Editor, `profiles` (name, phone, email). A database trigger fills it in when someone registers.
+- Every quote a signed-in client opens is saved to the `quotes` table (name, phone, email, reference, total, full plan, quote text).
 - The floor plan reader (`/api/read-floorplan`) refuses requests without a valid sign-in, so strangers cannot use your Gemini key.
+- Forgotten passwords: reset them in Authentication, Users (the "..." menu on the user). A self-service "forgot password" email needs custom SMTP and the Site URL set first.
 
-Before going live, in the Supabase dashboard:
-1. Authentication, URL Configuration: set Site URL to your live address and add it under Redirect URLs.
-2. Authentication, Emails, SMTP: connect your own email sender. Supabase's built-in sender allows only a few emails an hour, and templates cannot be edited without it.
-3. Then, optionally, in the "Magic Link" and "Confirm signup" templates add `<p>Your sign-in code: <strong>{{ .Token }}</strong></p>` so clients also get a code.
-
+Settings in the Supabase dashboard:
+1. Authentication, Sign In / Providers, Email: switch **Confirm email** off, so new clients are signed in straight away.
+2. Authentication, Sign In / Providers, Email: switch on **Prevent use of leaked passwords** if your plan offers it (Supabase lists it for paid plans).
+3. Later, for password reset emails: Authentication, URL Configuration (Site URL = live address) and Emails, SMTP (your own sender).
 
 ## Prices (Supabase, private)
 
