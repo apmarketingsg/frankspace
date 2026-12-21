@@ -239,6 +239,8 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .scope:not(.on) .scope-price { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
 .size-box { padding: 1rem 1.1rem; border: 1px solid #c9cfdc; background: #f5f7fb; border-radius: 14px; margin-bottom: 1rem; }
 .size-box label { display: block; font-weight: 600; color: var(--navy); margin-bottom: 0.5rem; }
+.size-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #c9cfdc; }
+.size-pair .input { max-width: 140px; }
 .size-box .input { max-width: 140px; }
 .size-hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .scope-note { margin: 0.5rem 0 0 2rem; font-size: 0.85rem; color: var(--muted); }

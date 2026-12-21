@@ -20,19 +20,21 @@ let cache: { at: number; rates: Record<string, unknown>; settings: unknown } | n
 async function loadRates() {
   if (cache && Date.now() - cache.at < 60_000) return cache;
   const [items, settings] = await Promise.all([
-    db.from('rate_items').select('category,item_id,kind,price,options,decking_rate,has_grade,has_condition'),
+    db.from('rate_items').select('*'),
     db.from('rate_settings').select('key,value'),
   ]);
   if (items.error || settings.error) throw new Error('rate card unavailable');
   const rates: Record<string, unknown> = {};
   for (const r of items.data) rates[`${r.category}|${r.item_id}`] = r;
-  const s = Object.fromEntries(settings.data.map((x) => [x.key, Number(x.value)]));
+  const s = Object.fromEntries(settings.data.map((x) => [x.key, x.value == null ? null : Number(x.value)]));
   cache = {
     at: Date.now(),
     rates,
     settings: {
       premium_factor: s.premium_factor ?? 1,
       condition_factors: [s.factor_lay_new ?? 1, s.factor_overlay ?? 1, s.factor_hack_replace ?? 1],
+      wastage_pct: s.wastage_pct ?? 0,
+      hack_psf: s.hack_psf ?? null,
     },
   };
   return cache;

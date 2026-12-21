@@ -49,6 +49,11 @@ const WET_NOTES = [
 const SIZING = {
   kitchen: { label: 'cabinets', share: 0.30, depthM: 0.6, backsplashHeightM: 0.6 },
   wardrobe: { label: 'built-in wardrobes', share: 0.20, depthM: 0.6 },
+  // Bathroom tiling: floor plus full-height walls, walls estimated as 4 x square root of the floor x wall height.
+  bathroom: { wallHeightM: 2.4 },
+  // Balcony, when the client does not give the railing length: a strip this deep along the building,
+  // railing on the long side and both ends. Zip blinds cover railing length x opening height.
+  balcony: { depthM: 1.5, openingHeightM: 2.4 },
 };
 
 /*
@@ -56,11 +61,14 @@ const SIZING = {
   Each item: [id, name, options, kind, included scope, extras]
   options: list of option names for 'choice' items, otherwise null. Prices are in Supabase.
   kind:
-    'grade'  = Standard/Premium choice
+    'grade'  = Basic/Premium choice (stored as 'Standard'/'Premium')
     'floor'  = grade plus works scope (lay new, overlay, hack and replace)
     'toggle' = one fixed price
     'choice' = the client picks one named option
     'measured' = priced per unit; quantity comes from the room size (extras: measure, unit, grade, condition)
+                 Flooring and tiling: material (Basic or Premium) plus labour per sq ft, plus wastage.
+    Any item with extras.measure is sized: floor, bathTiles, cabinetRun, backsplash, wardrobeRun,
+    railing (ft run of balcony railing) or blindArea (sq ft of opening, for zip blinds).
   extras (optional): { note: 'shown to the client under the item' }
   The id and room category must match a row in Supabase table rate_items.
 */
@@ -76,7 +84,7 @@ const BATH_TILES = ['Protection and preparation of floor and wall surfaces', 'Su
 const CATALOGUE = {
   living: [
     ['paint', 'Painting', null, 'grade', PAINT],
-    ['floor', 'Flooring', null, 'floor', FLOOR],
+    ['floor', 'Flooring', null, 'measured', FLOOR, { measure: 'floor', unit: 'sq ft', grade: true, condition: true }],
   ],
   // Works for the whole home, shown as its own tab after the rooms. Ticked by default.
   home: [
@@ -90,13 +98,13 @@ const CATALOGUE = {
   // Bedroom wardrobes and kitchen carpentry are priced per unit from the room size (see SIZING).
   master: [
     ['paint', 'Painting', null, 'grade', PAINT],
-    ['floor', 'Flooring', null, 'floor', FLOOR],
+    ['floor', 'Flooring', null, 'measured', FLOOR, { measure: 'floor', unit: 'sq ft', grade: true, condition: true }],
     ['wardrobe', 'Built-in wardrobe (full height)', null, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true }],
     ['door', 'Door replacement', null, 'toggle', DOOR],
   ],
   common: [
     ['paint', 'Painting', null, 'grade', PAINT],
-    ['floor', 'Flooring', null, 'floor', FLOOR],
+    ['floor', 'Flooring', null, 'measured', FLOOR, { measure: 'floor', unit: 'sq ft', grade: true, condition: true }],
     ['wardrobe', 'Built-in wardrobe (full height)', null, 'measured', WARDROBE, { measure: 'wardrobeRun', unit: 'ft run', grade: true }],
     ['door', 'Door replacement', null, 'toggle', DOOR],
   ],
@@ -123,24 +131,24 @@ const CATALOGUE = {
       'Supply of outdoor zip-track blinds in the selected fabric and colour',
       'Installation of side tracks, bracket fixing and sealing',
       'Testing and handover',
-    ], { note: 'Keeps out rain and sun while you keep the view. The final price depends on the width and height of your balcony opening, measured on site. Condo management may need to approve the colour and fixing.' }],
+    ], { measure: 'blindArea', unit: 'sq ft', note: 'Keeps out rain and sun while you keep the view. Priced per sq ft of the opening (railing length × height), confirmed when we measure on site. Condo management may need to approve the colour and fixing.' }],
     ['bpaint', 'Painting (weather-resistant)', null, 'toggle', [
       'Surface preparation and protection',
       'Supply of exterior-grade, weather-resistant paint',
       'Painting of balcony walls and ceiling',
       'Touch-ups and clean-up',
     ]],
-    ['grille', 'Invisible grilles', null, 'toggle', [
+    ['grille', 'Invisible grilles', null, 'measured', [
       'Site measurement',
       'Supply and installation of invisible grille cables and tracks',
       'Tension check and safety test',
-    ], { note: 'Popular for child and pet safety. Final price depends on the balcony width, confirmed when we measure on site.' }],
+    ], { measure: 'railing', unit: 'ft run', note: 'Popular for child and pet safety. Priced per foot along the railing, confirmed when we measure on site.' }],
   ],
   bath: [
     ['wc', 'WC and basin installation (labour only)', null, 'toggle', WC],
     ['shower', 'Shower fittings installation (labour only)', null, 'toggle', SHOWER],
     ['vanity', 'Custom vanity cabinet', null, 'grade', VANITY],
-    ['tiles', 'Floor and wall finishes', null, 'floor', BATH_TILES],
+    ['tiles', 'Floor and wall finishes', null, 'measured', BATH_TILES, { measure: 'bathTiles', unit: 'sq ft', grade: true, condition: true }],
   ],
 };
 

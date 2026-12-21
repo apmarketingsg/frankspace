@@ -69,23 +69,26 @@ async function sendGmail(user: string, pass: string, msg: { to: string; replyTo?
   }
 }
 
-async function rateCardTotal(items: Record<string, { on?: boolean }>) {
+async function rateCardTotal(items: Record<string, { on?: boolean }>, property: string) {
   const [ri, rs] = await Promise.all([
-    db.from('rate_items').select('category,item_id,kind,price,options,decking_rate,has_grade,has_condition'),
+    db.from('rate_items').select('*'),
     db.from('rate_settings').select('key,value'),
   ]);
   if (ri.error || rs.error) return null;
   const rates: Record<string, unknown> = {};
   for (const r of ri.data) rates[`${r.category}|${r.item_id}`] = r;
-  const s = Object.fromEntries(rs.data.map((x) => [x.key, Number(x.value)]));
+  const s = Object.fromEntries(rs.data.map((x) => [x.key, x.value == null ? null : Number(x.value)]));
   const settings = {
     premium_factor: s.premium_factor ?? 1,
     condition_factors: [s.factor_lay_new ?? 1, s.factor_overlay ?? 1, s.factor_hack_replace ?? 1],
+    wastage_pct: s.wastage_pct ?? 0,
+    hack_psf: s.hack_psf ?? null,
   };
   const on = Object.fromEntries(Object.entries(items).filter(([, x]) => x && x.on));
-  const prices = priceAll(rates, settings, { items: on });
+  const prices = priceAll(rates, settings, { property, items: on });
   let total = 0;
-  for (const p of Object.values(prices) as { price: number | null }[]) {
+  for (const p of Object.values(prices) as { price: number | null; pending?: boolean }[]) {
+    if (p.pending) continue; // priced at the site visit, left out of the total
     if (p.price == null) return null;
     total += p.price;
   }
@@ -102,7 +105,7 @@ Deno.serve(async (req) => {
   const user = auth?.user;
   if (!user) return json({ error: 'Please sign in again.' }, 401);
 
-  let body: { ref?: string; property?: string; total?: number; pdf?: string; items?: Record<string, { on?: boolean }>; text?: string };
+  let body: { ref?: string; property?: string; type?: string; total?: number; pdf?: string; items?: Record<string, { on?: boolean }>; text?: string };
   try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
   const ref = String(body.ref || '').slice(0, 40);
   const pdf = String(body.pdf || '');
@@ -124,7 +127,7 @@ Deno.serve(async (req) => {
   const clientTotal = Number.isFinite(Number(body.total)) ? Math.round(Number(body.total)) : null;
 
   // 2. Check the total against the rate card.
-  const checked = await rateCardTotal(items);
+  const checked = await rateCardTotal(items, body.type === 'Condo' ? 'Condo' : 'HDB');
   const matches = checked != null && clientTotal != null && checked === clientTotal;
   const check = checked == null
     ? 'Could not be checked against the rate card.'

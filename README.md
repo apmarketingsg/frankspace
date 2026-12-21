@@ -90,8 +90,18 @@ Client copy from Gmail (while there is no domain):
 Visitors cannot see the rate card: it is not in any file the website sends to a browser.
 
 - **Where:** Supabase project `frankspace`, Table Editor:
-  - `rate_items`: one row per work item. `price` is the fixed price, the Standard price, or the per-unit rate (`unit` says ft run or sq ft). Zip blinds keep their prices in `options`. Balcony decking uses `decking_rate`. `confirmed` shows which rates are real.
-  - `rate_settings`: `premium_factor` (Premium = Standard x this) and the flooring works scope factors (lay new, overlay, hack and replace).
+  - `rate_items`: one row per work item. Blank means "not set".
+    - HDB columns: `price` (fixed price, Basic price, or per-unit rate; `unit` says ft run or sq ft), `price_premium` (Premium; blank = `price` x `premium_factor`), `labour` (flooring and tiling only, per sq ft), `options` (zip blinds, per sq ft), `decking_rate` (balcony decking, per sq ft).
+    - Condo columns: the same names ending `_condo`. Blank = the condo uses the HDB figure.
+    - Flooring and tiling (living, bedrooms, kitchen, balcony, bathroom walls and floor): `price` = Basic material per sq ft, `price_premium` = Premium material per sq ft, `labour` = installation per sq ft.
+    - Zip blinds: `options` = `{"Manual": rate, "Motorised": rate}` per sq ft of opening. Invisible grilles: `price` per ft run of railing.
+    - An item whose rate is blank shows "At site visit" and is left out of the total, so nothing is ever priced from a guess.
+    - `confirmed` and `notes` show which rates are real.
+  - `rate_settings`: `wastage_pct` (extra flooring material, 0.10 = 10%), `hack_psf` (hacking and disposal per sq ft for "To hack and replace"; blank = at site visit), labour factors for each works scope, and `premium_factor`.
+- **How quantities are worked out** (shown to the client in the planner):
+  - Flooring: the room's floor size in sq ft. Material is bought for that area plus `wastage_pct`; labour is charged on the area itself.
+  - Bathroom tiling: floor plus full-height walls, walls estimated as 4 x square root of the floor x 2.4 m (`SIZING.bathroom` in `rates.js`).
+  - Balcony: the client enters the railing length and opening height. Without a railing length it is estimated from the floor size as a 1.5 m deep balcony with railing on the long side and both ends (`SIZING.balcony`). Grilles = railing length in ft; zip blinds = railing length x height in sq ft.
 - **How it works:** the planner sends the items a client is looking at to the Supabase function `price` (code in `supabase/functions/price/`). It reads the private tables and sends back prices for those items only. Changes in the tables show up within about a minute.
 - **Adding a new work item:** add it to `CATALOGUE` in `rates.js` (name, scope, kind) and add a row with the same category and id to `rate_items`.
 - **Limits:** a visitor still sees the price of each item they choose, and someone determined could ask the price function about every item one by one. What they cannot do is open your whole rate card in one go.

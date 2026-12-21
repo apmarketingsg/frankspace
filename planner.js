@@ -322,7 +322,8 @@ const cheapestOption = (room, row) => {
   return optionsOf(row).reduce((a, k) => ((o[k] ?? Infinity) < (o[a] ?? Infinity) ? k : a));
 };
 const meta = (row) => row[5] || {};
-const isMeasured = (row) => row[3] === 'measured';
+const isMeasured = (row) => row[3] === 'measured' || Boolean(meta(row).measure);
+const gradeLabel = (g) => (g === 'Standard' ? 'Basic' : g);
 const hasGrade = (row) => ['grade', 'floor'].includes(row[3]) || (isMeasured(row) && Boolean(meta(row).grade));
 const condOptions = (row) => (meta(row).decking ? [...CONDITIONS, DECKING] : CONDITIONS);
 const condLabel = (row, i) => condOptions(row)[i] || CONDITIONS[0];
@@ -354,8 +355,24 @@ function workingText(room) {
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Quantity for a measured item, from the room's floor size. Null if the size is unknown.
+// Balcony railing length in metres: the client's figure, or an estimate from the floor size.
+function railingM(room) {
+  if (Number(room.railM) > 0) return Number(room.railM);
+  const sqm = Number(room.sqm);
+  if (!sqm) return null;
+  const d = SIZING.balcony.depthM;
+  return sqm / d + 2 * d;
+}
+const openingH = (room) => (Number(room.openH) > 0 ? Number(room.openH) : SIZING.balcony.openingHeightM);
+const bathWallsSqm = (sqm) => 4 * Math.sqrt(sqm) * SIZING.bathroom.wallHeightM;
 function quantity(room, row) {
   if (!isMeasured(row)) return null;
+  const m = meta(row).measure;
+  if (m === 'railing' || m === 'blindArea') {
+    const rail = railingM(room);
+    if (!rail) return null;
+    return Math.round((m === 'railing' ? rail * FT_PER_M : rail * openingH(room) * SQFT_PER_SQM) * 10) / 10;
+  }
   const sqm = Number(room.sqm);
   if (!sqm) return null;
   const k = runOf(sqm, SIZING.kitchen);
@@ -364,11 +381,12 @@ function quantity(room, row) {
     backsplash: k.m * SIZING.kitchen.backsplashHeightM * SQFT_PER_SQM,
     wardrobeRun: runOf(sqm, SIZING.wardrobe).ft,
     floor: sqm * SQFT_PER_SQM,
-  }[meta(row).measure];
+    bathTiles: (sqm + bathWallsSqm(sqm)) * SQFT_PER_SQM,
+  }[m];
   return Math.round(q * 10) / 10;
 }
 const qtyText = (room, row) => (quantity(room, row) == null ? '' : `about ${quantity(room, row)} ${meta(row).unit}`);
-const needsSize = (room) => roomItems(room).some((row) => isMeasured(row) && item(room, row).on) && !Number(room.sqm);
+const needsSize = (room) => roomItems(room).some((row) => isMeasured(row) && item(room, row).on && quantity(room, row) == null);
 /* ---------- Prices ----------
   Prices are not in this file or in rates.js. They live in the Supabase database, which
   visitors cannot read. The server function "price" returns prices for the items a client
@@ -387,7 +405,7 @@ function priceRequest() {
     const x = item(room, row);
     items[serverKey(room, row)] = { on: x.on, grade: x.grade, condition: x.condition, option: x.option, qty: isMeasured(row) ? quantity(room, row) : null };
   }));
-  return { items };
+  return { property: state.property, items };
 }
 // Ask the server for prices whenever what the client has chosen changes.
 function refreshPrices() {
@@ -437,11 +455,18 @@ function price(room, row, override = {}) {
   if (isMeasured(row) && quantity(room, row) == null) return 0;
   const b = book(room, row);
   if (!b) return null;
+  if (b.pending) return 0; // priced at the site visit, left out of the total
   if (override.option) return b.options ? b.options[override.option] ?? null : null;
   if (override.grade === 'Standard') return b.standard;
   return b.price;
 }
 // Totals are null (shown as "S$...") until every price has arrived.
+// Items without a rate yet are priced at the site visit.
+const isPending = (room, row) => Boolean(item(room, row).on && book(room, row)?.pending);
+const priceText = (room, row) => (isPending(room, row) ? 'At site visit' : money(price(room, row)));
+const roomMoney = (room) => (roomTotal(room) === 0 && selectedItems(room).some((row) => isPending(room, row)) ? 'At site visit' : money(roomTotal(room)));
+const anyPending = () => withHome().some((r) => selectedItems(r).some((row) => isPending(r, row)));
+const PENDING_NOTE = 'Items marked "At site visit" are priced when we measure on site and are not in this total.';
 const sumOrNull = (list) => (list.some((n) => n == null) ? null : list.reduce((a, n) => a + n, 0));
 const roomTotal = (room) => sumOrNull(roomItems(room).map((row) => price(room, row)));
 const grandTotal = () => sumOrNull(withHome().map((r) => roomTotal(r)));
@@ -462,8 +487,11 @@ function detailLines(room, row) {
     lines.splice(1, 0, ...WORKS_SCOPE[c], ...(meta(row).wet ? WET_SCOPE[c] : []));
   }
   if (isMeasured(row) && quantity(room, row) != null) {
-    const basis = meta(row).measure === 'floor'
-      ? `the whole ${room.sqm} sqm floor`
+    const m = meta(row).measure;
+    const basis = m === 'floor' ? `the whole ${room.sqm} sqm floor`
+      : m === 'bathTiles' ? `the ${room.sqm} sqm floor plus full-height walls (about ${r1(bathWallsSqm(Number(room.sqm)))} sqm)`
+      : m === 'railing' ? `${r1(railingM(room))} m of railing`
+      : m === 'blindArea' ? `${r1(railingM(room))} m of railing × ${openingH(room)} m high`
       : `${sizingFor(room).label} covering ${Math.round(sizingFor(room).share * 100)}% of the ${room.sqm} sqm floor at ${sizingFor(room).depthM * 1000} mm deep`;
     lines.unshift(`Quantity: ${qtyText(room, row)}, based on ${basis}`);
   }
@@ -475,7 +503,7 @@ const itemLabel = (room, row) => {
   const bits = [];
   if (isMeasured(row) && quantity(room, row) != null) bits.push(qtyText(room, row));
   if (isChoice(row)) bits.push(x.option);
-  else if (hasGrade(row)) bits.push(x.grade);
+  else if (hasGrade(row)) bits.push(gradeLabel(x.grade));
   if (hasCond(row)) bits.push(condLabel(row, x.condition).toLowerCase());
   return esc(row[1]) + (bits.length ? ` <span class="muted">(${esc(bits.join(', '))})</span>` : '');
 };
@@ -534,9 +562,55 @@ function roomsStep() {
 }
 
 /* Step 3: Scope of works */
+const money2 = (n) => (n == null ? 'S$...' : 'S$' + Number(n).toLocaleString('en-SG', { maximumFractionDigits: 2 }));
+// The line under a sized item: quantity, rates and how they combine.
+function rateNote(room, row) {
+  const b = book(room, row);
+  const x = item(room, row);
+  const q = qtyText(room, row).replace(/^a/, 'A');
+  if (!b) return `${q}.`;
+  if (b.pending) return `${q}. Priced at our site visit.`;
+  if (b.parts) {
+    const p = b.parts;
+    return `${q}. Material ${money2(p.material)} per sq ft on ${p.materialQty} sq ft (includes ${Math.round(p.wastage * 100)}% for off-cuts and breakage), labour ${money2(p.labour)} per sq ft${p.hack ? `, hacking and disposal ${money2(p.hack)} per sq ft` : ''}.`;
+  }
+  if (hasCond(row) && x.condition === 3 && meta(row).decking) return `${q} at ${money2(b.unit)} per sq ft for decking.`;
+  return `${q} at ${money2(b.unit)} per ${meta(row).unit}${hasGrade(row) ? ', Basic rate' : ''}${hasCond(row) ? ', before the works scope adjustment' : ''}.`;
+}
+const measures = (room) => roomItems(room).map((r) => meta(r).measure);
+function railingBox(room) {
+  const sqm = Number(room.sqm);
+  const d = SIZING.balcony.depthM;
+  const est = sqm ? sqm / d + 2 * d : null;
+  const H = SIZING.balcony.openingHeightM;
+  return `
+    <div class="size-pair">
+      <div>
+        <label for="rail-len">Railing length</label>
+        <div class="unit-size">
+          <input type="text" inputmode="decimal" id="rail-len" class="input" data-rail-room="${room.id}" value="${room.railM ?? ''}" placeholder="${est ? `about ${r1(est)}` : 'e.g. 4'}">
+          <span class="unit-convert">m${railingM(room) ? ` · about ${r1(railingM(room) * FT_PER_M)} ft` : ''}</span>
+        </div>
+      </div>
+      <div>
+        <label for="open-h">Opening height</label>
+        <div class="unit-size">
+          <input type="text" inputmode="decimal" id="open-h" class="input" data-openh-room="${room.id}" value="${room.openH ?? ''}" placeholder="${H}">
+          <span class="unit-convert">m</span>
+        </div>
+      </div>
+    </div>
+    <p class="size-hint">Invisible grilles are priced per foot along the railing, and zip blinds per sq ft of the opening (railing length × height). ${Number(room.railM) > 0
+      ? 'We use your railing length.'
+      : est ? `No railing length yet, so we estimate it from the floor size: a ${d} m deep balcony with railing on the long side and both ends, ${sqm} ÷ ${d} + 2 × ${d} = ${r1(est)} m.`
+        : 'Enter the railing length, or the floor size above and we will estimate it.'} ${Number(room.openH) > 0 ? '' : `Opening height is taken as ${H} m unless you change it.`} We confirm both on site.</p>`;
+}
+
 function sizeBox(room) {
   const sqm = Number(room.sqm);
   const kitchen = sizingFor(room) === SIZING.kitchen;
+  const bath = measures(room).includes('bathTiles');
+  const balcony = measures(room).includes('railing') || measures(room).includes('blindArea');
   return `
   <div class="size-box">
     <label for="room-size">${esc(room.name)} floor size</label>
@@ -544,11 +618,14 @@ function sizeBox(room) {
       <input type="text" inputmode="decimal" id="room-size" class="input" data-size-room="${room.id}" value="${room.sqm ?? ''}" placeholder="e.g. 8">
       <span class="unit-convert">sqm${sqm ? ` · about ${Math.round(sqm * SQFT_PER_SQM)} sq ft` : ''}</span>
     </div>
-    <p class="size-hint">${sqm
+    <p class="size-hint">${sqm && bath
+      ? `<strong>How we estimate:</strong> tiling covers the ${sqm} sqm floor and full-height walls. Walls are estimated as 4 × √${sqm} × ${SIZING.bathroom.wallHeightM} m = ${r1(bathWallsSqm(sqm))} sqm, so about ${r1((sqm + bathWallsSqm(sqm)) * SQFT_PER_SQM)} sq ft in all. Our designer confirms the measurements on site.`
+      : sqm
       ? `<strong>How we estimate:</strong> ${workingText(room)}${kitchen
         ? ` The countertop runs the same length, the backsplash is that length × ${SIZING.kitchen.backsplashHeightM * 1000} mm high, and flooring covers the whole ${sqm} sqm.`
         : ''} ${sizingFor(room) ? 'Our designer confirms the exact layout on site.' : 'Our designer confirms the measurements on site.'}`
-      : `We price ${kitchen ? 'your kitchen' : sizingFor(room) ? 'built-in wardrobes' : 'the flooring'} from this room's floor size. You will find it on your floor plan, or multiply the length by the width in metres.`}</p>
+      : `We price ${kitchen ? 'your kitchen' : sizingFor(room) ? 'built-in wardrobes' : bath ? 'the tiling' : 'the flooring'} from this room's floor size. You will find it on your floor plan, or multiply the length by the width in metres.`}</p>
+    ${balcony ? railingBox(room) : ''}
   </div>`;
 }
 
@@ -563,7 +640,7 @@ function scopeStep() {
     <div class="room-tabs" role="tablist">
       ${rooms.map((r) => {
         const done = isHome(r) ? selectedItems(r).length > 0 : !roomsLeft().some((x) => x.id === r.id);
-        return `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''} ${done ? 'done' : ''}" data-action="tab" data-id="${r.id}">${done ? '<b aria-hidden="true">&#10003;</b>' : ''}${esc(r.name)}<span>${done ? money(roomTotal(r)) : 'To do'}</span></button>`;
+        return `<button type="button" role="tab" aria-selected="${r.id === room.id}" class="pill ${r.id === room.id ? 'active' : ''} ${done ? 'done' : ''}" data-action="tab" data-id="${r.id}">${done ? '<b aria-hidden="true">&#10003;</b>' : ''}${esc(r.name)}<span>${done ? roomMoney(r) : 'To do'}</span></button>`;
       }).join('')}
     </div>
     <h2>${esc(room.name)}</h2>
@@ -578,23 +655,24 @@ function scopeStep() {
           <strong>${esc(row[1])}</strong>
           <span class="scope-price">${(() => {
             if (isMeasured(row) && quantity(room, row) == null) return 'Add size above';
-            return x.on ? money(price(room, row)) : `from ${money(fromPrice(room, row))}`;
+            if (x.on) return priceText(room, row);
+            return fromPrice(room, row) == null && book(room, row)?.pending ? 'At site visit' : `from ${money(fromPrice(room, row))}`;
           })()}</span>
         </label>
-        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(book(room, row)?.unit)} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}${hasCond(row) ? (x.condition === 3 && meta(row).decking ? ' for decking' : ', before the works scope adjustment') : ''}.</p>` : ''}
+        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${rateNote(room, row)}</p>` : ''}
         ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
         ${x.on && hasCond(row) && meta(row).wet ? `<p class="scope-note">${esc(WET_NOTES[condOptions(row)[x.condition] ? x.condition : 0])}</p>` : ''}
         ${x.on && isChoice(row) && meta(row).optionNotes?.[x.option] ? `<p class="scope-note">${esc(meta(row).optionNotes[x.option])}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
-          ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(book(room, row)?.options?.[o])})</option>`).join('')}</select></label>` : ''}
-          ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
+          ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${book(room, row)?.options?.[o] == null && book(room, row) ? 'at site visit' : money(book(room, row)?.options?.[o])})</option>`).join('')}</select></label>` : ''}
+          ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option value="${g}" ${x.grade === g ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>` : ''}
           ${hasCond(row) ? `<label>Works scope<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${condOptions(row).map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
         </div>
         <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
       </div>`;
     }).join('')}
-    <div class="room-total-line"><span>${esc(room.name)} total</span><strong>${money(roomTotal(room))}</strong></div>
+    <div class="room-total-line"><span>${esc(room.name)} total</span><strong>${roomMoney(room)}</strong></div>
     ${(() => {
       const left = roomsLeft().filter((r) => r.id !== room.id);
       const nxt = left.find((r) => rooms.indexOf(r) > idx) || left[0];
@@ -670,7 +748,7 @@ function budgetStep() {
         if (save > 0 && Number.isFinite(save)) savings.push({ r, row, save, key: 'option', value: cheap, label: `Switch to ${cheap}` });
       } else if (hasGrade(row) && item(r, row).grade === 'Premium') {
         const save = price(r, row) - price(r, row, { grade: 'Standard' });
-        if (Number.isFinite(save) && save > 0) savings.push({ r, row, save, key: 'grade', value: 'Standard', label: 'Switch to Standard' });
+        if (Number.isFinite(save) && save > 0) savings.push({ r, row, save, key: 'grade', value: 'Standard', label: 'Switch to Basic' });
       }
     }));
     savings.sort((a, c) => c.save - a.save);
@@ -706,7 +784,7 @@ function budgetStep() {
           <div class="alloc-label"><strong>${esc(r.name)}</strong><span>${money(t)}${total ? ` · ${Math.round((t / total) * 100)}%` : ''}</span></div>
           <div class="alloc-bar"><div style="width:${(t / scale) * 100}%"></div></div>
           ${selectedItems(r).length ? `<details><summary>${selectedItems(r).length} item${selectedItems(r).length > 1 ? 's' : ''}</summary>
-            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
+            <ul class="alloc-items">${selectedItems(r).map((row) => `<li><span>${itemLabel(r, row)}</span><span>${priceText(r, row)}</span></li>`).join('')}</ul></details>` : '<small class="muted">No works chosen</small>'}
         </div>`;
       }).join('')}
     </div>
@@ -763,17 +841,18 @@ function quoteStep() {
     </dl>
     ${rooms.map((r) => `
       <section class="quote-room">
-        <div class="quote-room-head"><h3>${esc(r.name)}</h3><strong>${money(roomTotal(r))}</strong></div>
+        <div class="quote-room-head"><h3>${esc(r.name)}</h3><strong>${roomMoney(r)}</strong></div>
         ${isHome(r) ? '' : `<p class="muted">Theme: ${esc(themeOf(state.styles[r.id]).name)}${r.sqm ? ` · ${r.sqm} sqm` : ''}</p>`}
         ${selectedItems(r).map((row) => `
           <div class="quote-item">
-            <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${money(price(r, row))}</span></div>
+            <div class="quote-line"><span>${itemLabel(r, row)}</span><span>${priceText(r, row)}</span></div>
             ${detailList(r, row)}
           </div>`).join('')}
       </section>`).join('')}
     ${site.length ? `<p class="notice">Priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
     ${state.planThumb ? `<section class="quote-plan"><h3>Floor plan reference</h3><img src="${state.planThumb}" alt="Floor plan"></section>` : ''}
     <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
+    ${anyPending() ? `<p class="quote-excl">${PENDING_NOTE}</p>` : ''}
     <p class="quote-excl">Excludes permit and approval charges (${authority()} or other authorities).</p>
     ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
     <h3>Not included</h3>
@@ -801,16 +880,16 @@ function quoteText() {
   if (unitSqm()) L.push(`Unit size: ${unitSqm()} sqm`);
   if (Number(state.budget)) L.push(`My budget: ${money(state.budget)}`);
   withHome().filter((r) => selectedItems(r).length).forEach((r) => {
-    L.push('', `${r.name}${isHome(r) ? '' : ` (${themeOf(state.styles[r.id]).name})`}: ${money(roomTotal(r))}`);
+    L.push('', `${r.name}${isHome(r) ? '' : ` (${themeOf(state.styles[r.id]).name})`}: ${roomMoney(r)}`);
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
-      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
-      L.push(`- ${row[1]}${detail}: ${money(price(r, row))}`);
+      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + gradeLabel(x.grade) : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
+      L.push(`- ${row[1]}${detail}: ${priceText(r, row)}`);
     });
   });
   const site = siteVisitRooms();
   if (site.length) L.push('', `Priced after site visit: ${site.map((r) => r.name).join(', ')}`);
-  L.push('', `Total estimate: ${money(grandTotal())}`, `Excludes permit and approval charges (${authority()} or other authorities).`);
+  L.push('', `Total estimate: ${money(grandTotal())}`, ...(anyPending() ? [PENDING_NOTE] : []), `Excludes permit and approval charges (${authority()} or other authorities).`);
   return L.join('\n');
 }
 
@@ -861,7 +940,7 @@ async function submitQuote(btn) {
     const res = await fetch(SUBMIT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Auth.token}`, apikey: SUPABASE_PUBLISHABLE_KEY },
-      body: JSON.stringify({ ref: state.quoteRef, property: homeLabel(), total: grandTotal(), items: priceRequest().items, text: quoteText(), pdf }),
+      body: JSON.stringify({ ref: state.quoteRef, property: homeLabel(), type: state.property, total: grandTotal(), items: priceRequest().items, text: quoteText(), pdf }),
     });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(out.error || `status ${res.status}`);
@@ -1241,6 +1320,14 @@ app.addEventListener('input', (e) => {
     save(); renderSummary();
     return;
   }
+  if (e.target.dataset.railRoom || e.target.dataset.openhRoom) {
+    const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 5);
+    e.target.value = v;
+    const r = state.reno.find((x) => x.id === (e.target.dataset.railRoom || e.target.dataset.openhRoom));
+    if (r) r[e.target.dataset.railRoom ? 'railM' : 'openH'] = v === '' ? null : Number(v);
+    save(); renderSummary();
+    return;
+  }
   if (e.target.dataset.sizeRoom) {
     let v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6);
     e.target.value = v;
@@ -1272,7 +1359,7 @@ app.addEventListener('change', (e) => {
     else setItem(t.dataset.room, t.dataset.item, t.dataset.key, t.dataset.key === 'condition' ? Number(t.value) : t.value);
     save(); render(); return;
   }
-  if (t.dataset.sizeRoom) { render(); return; }
+  if (t.dataset.sizeRoom || t.dataset.railRoom || t.dataset.openhRoom) { render(); return; }
   if (t.dataset.themeRoom) { state.styles[t.dataset.themeRoom] = t.value; save(); render(); return; }
   if (t.id === 'budget' && state.step > 0) { render(); return; }
   if (e.target.dataset.field === 'sqm' || e.target.dataset.field === 'type' || e.target.id === 'unit-size') render();
