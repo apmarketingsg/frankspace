@@ -11,6 +11,25 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `styles.css`: styling, palette taken from the brand graphics (navy, coral, mustard)
 - `script.js`: mobile menu, stage tracker, scroll reveals
 - `assets/`: the journey map and three-approaches graphics
+- `planner.html`, `planner.css`, `planner.js`: the budget planner (step 1 of 6 built so far)
+- `api/read-floorplan.js`: Vercel serverless function that sends an uploaded floor plan to Gemini and returns the rooms and sizes it finds
+
+## Deploying on Vercel, with Gemini floor plan reading
+
+1. In Vercel, choose **Add New > Project** and import this GitHub repository. Framework preset: **Other**. No build command or output directory is needed.
+2. Before or after the first deploy, open **Project Settings > Environment Variables** and add:
+   - `GEMINI_API_KEY`: your Gemini API key. Tick Production and Preview.
+   - `GEMINI_MODEL` (optional): the Gemini model to use. If not set, the function uses the default named at the top of `api/read-floorplan.js`. Check that this model name is still offered in Google AI Studio.
+3. Redeploy (**Deployments > ... > Redeploy**). Environment variable changes only apply to new deployments.
+4. Open `/planner.html` on the live site, upload a floor plan and press **Read my floor plan**. If it fails, check **Logs** for the deployment in Vercel; the function logs Gemini errors there.
+
+The key is only ever read on the server. Never put it in the code or commit it. `.env` files are already in `.gitignore`.
+
+Limits: PDFs must be under 3 MB because Vercel caps request bodies at 4.5 MB. Images are scaled down in the browser before upload, so most phone photos and screenshots are fine.
+
+Cost control: anyone who finds the planner can call the function, and each call uses your Gemini quota. Set a budget alert or quota cap in Google Cloud for the key.
+
+Opening `planner.html` straight from your computer works for everything except floor plan reading, which needs the Vercel function. It then falls back to manual room entry.
 
 ## Run locally
 

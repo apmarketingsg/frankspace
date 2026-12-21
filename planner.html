@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frank Space | Renovation Budget Planner</title>
+  <meta name="description" content="Plan your renovation budget room by room with Frank Space, and get a quote built from the same numbers.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="planner.css">
+</head>
+<body class="planner-page">
+
+  <header class="site-header">
+    <nav class="nav container" aria-label="Main">
+      <a href="index.html" class="logo">Frank<span>Space</span></a>
+      <div class="planner-header-actions">
+        <button type="button" class="link-btn" id="reset">Start again</button>
+        <a href="index.html" class="btn btn-small btn-ghost">Back to site</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="planner container">
+    <div class="planner-intro">
+      <p class="eyebrow">Budget planner</p>
+      <h1>Let's start with your home.</h1>
+      <p class="lead">Tell us what kind of home you have and what it is like today. This shapes the rooms, works and prices you will see in the next steps.</p>
+    </div>
+
+    <ol class="planner-steps" aria-label="Planner steps">
+      <li class="current" aria-current="step"><span>1</span>Your home</li>
+      <li><span>2</span>Rooms</li>
+      <li><span>3</span>Scope of works</li>
+      <li><span>4</span>Design &amp; materials</li>
+      <li><span>5</span>Budget allocation</li>
+      <li><span>6</span>Your quote</li>
+    </ol>
+
+    <div class="planner-layout">
+      <div class="planner-main" id="app"></div>
+
+      <aside class="planner-summary" aria-label="Your home so far">
+        <div class="summary-card">
+          <p class="eyebrow">Your home so far</p>
+          <dl id="summary"></dl>
+        </div>
+        <p class="summary-note">Your answers stay in this browser until you ask for a quote. Floor plans are sent only when you press "Read my floor plan".</p>
+      </aside>
+    </div>
+  </main>
+
+  <script src="planner.js"></script>
+</body>
+</html>

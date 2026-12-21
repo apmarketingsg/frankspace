@@ -1,0 +1,132 @@
+// Vercel serverless function: POST /api/read-floorplan
+//
+// Receives a floor plan (image or PDF, base64) from planner.js, asks Gemini to
+// identify each space and its size, and returns structured JSON.
+//
+// Environment variables (set in Vercel, Project Settings > Environment Variables):
+//   GEMINI_API_KEY  required. Never put this in the code or the repo.
+//   GEMINI_MODEL    optional. Defaults to DEFAULT_MODEL below.
+
+const DEFAULT_MODEL = 'gemini-2.5-flash';
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const MAX_BASE64_LENGTH = 4.2 * 1024 * 1024; // Vercel rejects request bodies over 4.5 MB
+
+const ROOM_TYPES = [
+  'Living & dining', 'Master bedroom', 'Bedroom', 'Kitchen', 'Master bathroom', 'Bathroom',
+  'Study', 'Balcony', 'Service yard', 'Household shelter', 'Store room', 'Utility room', 'Other',
+];
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    rooms: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          type: { type: 'STRING', enum: ROOM_TYPES },
+          name: { type: 'STRING', description: 'Label as written on the plan, or a short descriptive label' },
+          area_sqm: { type: 'NUMBER', nullable: true, description: 'Floor area in square metres, or null if it cannot be determined' },
+          confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        },
+        required: ['type', 'name', 'area_sqm', 'confidence'],
+      },
+    },
+    total_area_sqm: { type: 'NUMBER', nullable: true },
+    notes: { type: 'STRING', description: 'One or two short sentences for the homeowner about anything uncertain' },
+  },
+  required: ['rooms', 'total_area_sqm', 'notes'],
+};
+
+function buildPrompt(property, subtype) {
+  const home = property === 'Condo' ? 'a Singapore condominium unit' : property === 'HDB' ? 'a Singapore HDB flat' : 'a Singapore home';
+  return `You are reading the floor plan of ${home}${subtype ? ` (${subtype})` : ''} for a renovation budget planner.
+
+List every distinct space on the plan. For each one:
+- type: choose the closest option from the allowed list. Use "Household shelter" for the bomb shelter (often marked HS). Use "Other" if nothing fits.
+- name: the label printed on the plan if there is one (for example "Bedroom 2"), otherwise a short label.
+- area_sqm: the floor area in square metres.
+  * If the plan prints dimensions (for example 3000 x 3500 mm, or 3.0m x 3.5m), calculate the area from them. Confidence "high".
+  * If the plan prints an area, use it. Convert sq ft to sqm by dividing by 10.764. Confidence "high".
+  * If only a total unit area or a scale bar is shown, estimate from proportions. Confidence "low".
+  * If there is no way to tell size, return null. Do not guess a number without any basis.
+- confidence: how sure you are of both the room type and the size.
+
+total_area_sqm: the total unit area if printed on the plan, otherwise null.
+notes: briefly tell the homeowner anything they should check, such as unreadable labels or sizes that are estimates. Use British English.
+
+If the image is not a floor plan, return an empty rooms list and say so in notes.`;
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(500).json({ error: 'Floor plan reading is not configured' });
+
+  const { mimeType, data, property, subtype } = req.body || {};
+  if (!ALLOWED_TYPES.includes(mimeType) || typeof data !== 'string' || !data) {
+    return res.status(400).json({ error: 'Please upload a JPG, PNG or PDF file' });
+  }
+  if (data.length > MAX_BASE64_LENGTH) {
+    return res.status(413).json({ error: 'File too large' });
+  }
+
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  try {
+    const geminiRes = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [
+            { inline_data: { mime_type: mimeType, data } },
+            { text: buildPrompt(property, subtype) },
+          ],
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: RESPONSE_SCHEMA,
+          temperature: 0.1,
+        },
+      }),
+    });
+
+    if (!geminiRes.ok) {
+      // Log details server-side only; never return the key or raw upstream errors.
+      console.error('Gemini error', geminiRes.status, (await geminiRes.text()).slice(0, 500));
+      return res.status(502).json({ error: 'The plan reader is unavailable' });
+    }
+
+    const out = await geminiRes.json();
+    const text = out?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    let parsed;
+    try { parsed = JSON.parse(text); } catch {
+      console.error('Unparseable Gemini output', text.slice(0, 500));
+      return res.status(502).json({ error: 'The plan reader returned an unexpected answer' });
+    }
+
+    const rooms = Array.isArray(parsed.rooms) ? parsed.rooms.slice(0, 40).map((r) => ({
+      type: ROOM_TYPES.includes(r.type) ? r.type : 'Other',
+      name: String(r.name || '').slice(0, 60),
+      area_sqm: typeof r.area_sqm === 'number' && r.area_sqm > 0 && r.area_sqm < 500 ? r.area_sqm : null,
+      confidence: ['high', 'medium', 'low'].includes(r.confidence) ? r.confidence : 'low',
+    })) : [];
+
+    return res.status(200).json({
+      rooms,
+      total_area_sqm: typeof parsed.total_area_sqm === 'number' ? parsed.total_area_sqm : null,
+      notes: String(parsed.notes || '').slice(0, 500),
+    });
+  } catch (err) {
+    console.error('read-floorplan failed', err);
+    return res.status(500).json({ error: 'Something went wrong reading the plan' });
+  }
+};
+
