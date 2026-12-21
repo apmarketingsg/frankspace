@@ -163,8 +163,6 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 .frank-note strong { color: var(--navy); }
 
 /* Overview */
-.overview { padding: clamp(3rem, 7vw, 5.5rem) 0; background: var(--paper); }
-.overview-figure { margin: 2rem 0 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
 
 /* Contact */
 .contact { padding: clamp(3rem, 7vw, 5.5rem) 0; background: var(--navy); color: #fff; }

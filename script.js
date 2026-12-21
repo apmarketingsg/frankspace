@@ -50,7 +50,7 @@ const stageObserver = new IntersectionObserver(
 stages.forEach((s) => stageObserver.observe(s));
 
 // Reveal on scroll
-const revealTargets = document.querySelectorAll('.pillar, .stage, .overview-figure');
+const revealTargets = document.querySelectorAll('.pillar, .stage');
 revealTargets.forEach((el) => el.classList.add('reveal'));
 const revealObserver = new IntersectionObserver(
   (entries) => {
