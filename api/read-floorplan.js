@@ -7,7 +7,7 @@
 //   GEMINI_API_KEY  required. Never put this in the code or the repo.
 //   GEMINI_MODEL    optional. Defaults to DEFAULT_MODEL below.
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite'; // as recommended by Google's API on 21 Dec 2026
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const MAX_BASE64_LENGTH = 4.2 * 1024 * 1024; // Vercel rejects request bodies over 4.5 MB
 
@@ -56,6 +56,25 @@ total_area_sqm: the total unit area if printed on the plan, otherwise null.
 notes: briefly tell the homeowner anything they should check, such as unreadable labels or sizes that are estimates. Use British English.
 
 If the image is not a floor plan, return an empty rooms list and say so in notes.`;
+}
+
+// Choose a stable Flash model from the ones this key can use, newest version first.
+async function pickFallbackModel(apiKey, exclude) {
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': apiKey } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const names = (j.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => m.name.replace('models/', ''))
+      .filter((n) => /^gemini-[\d.]+-flash(-lite)?$/.test(n) && n !== exclude);
+    const version = (n) => parseFloat(n.split('-')[1]) || 0;
+    // Prefer full Flash over Flash-Lite at the same version: better at reading detailed plans.
+    names.sort((a, b) => version(b) - version(a) || (a.includes('lite') ? 1 : 0) - (b.includes('lite') ? 1 : 0));
+    return names[0] || null;
+  } catch {
+    return null;
+  }
 }
 
 module.exports = async function handler(req, res) {
@@ -113,10 +132,7 @@ module.exports = async function handler(req, res) {
   }
 
   const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-  try {
-    const geminiRes = await fetch(url, {
+  const callModel = (m) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
@@ -134,6 +150,18 @@ module.exports = async function handler(req, res) {
         },
       }),
     });
+
+  try {
+    let geminiRes = await callModel(model);
+
+    // If Google has retired the model, pick a current Flash model this key can use and retry once.
+    if (geminiRes.status === 404) {
+      const fallback = await pickFallbackModel(apiKey, model);
+      if (fallback) {
+        console.warn(`Model ${model} unavailable, retrying with ${fallback}. Set GEMINI_MODEL to make this permanent.`);
+        geminiRes = await callModel(fallback);
+      }
+    }
 
     if (!geminiRes.ok) {
       // Log details server-side only; never return the key or raw upstream errors.
