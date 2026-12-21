@@ -394,6 +394,7 @@ const scopeComplete = () => chosenRooms().length > 0 && roomsLeft().length === 0
 function detailLines(room, row) {
   const x = item(room, row);
   const lines = [...row[4]];
+  if (isChoice(row) && meta(row).optionScope) lines.splice(1, 0, ...(meta(row).optionScope[x.option] || []));
   if (['cab', 'counter', 'wardrobe', 'vanity', 'backsplash'].includes(row[0])) {
     lines.splice(1, 0, 'Dismantle or hack and remove existing installations where required and permitted; dispose of debris');
   }
@@ -526,6 +527,7 @@ function scopeStep() {
         </label>
         ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(row[2])} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}.</p>` : ''}
         ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
+        ${x.on && isChoice(row) && meta(row).optionNotes?.[x.option] ? `<p class="scope-note">${esc(meta(row).optionNotes[x.option])}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
           ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(row[2][o])})</option>`).join('')}</select></label>` : ''}

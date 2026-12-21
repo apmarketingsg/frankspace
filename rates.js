@@ -94,7 +94,7 @@ const CATALOGUE = {
   balcony: [
     ['bfloor', 'Balcony flooring', {
       'Tiles, laid over existing': 1000,
-      'Tiles, hack and replace existing': 1500,
+      'Tiles, hack and replace existing (with new waterproofing)': 2000,
       'Composite decking': 2000,
     }, 'choice', [
       'Site protection and preparation',
@@ -104,6 +104,21 @@ const CATALOGUE = {
       'Debris removal where applicable',
     ], {
       placeholder: true,
+      // Extra scope and a note for the option the client picks.
+      optionScope: {
+        'Tiles, hack and replace existing (with new waterproofing)': [
+          'Hack and remove existing tiles and screed; dispose of debris',
+          'New waterproofing membrane, turned up at the walls and door threshold',
+          'Flood test for 24 hours before tiling',
+        ],
+        'Tiles, laid over existing': ['Tap test of existing tiles for hollow or loose areas'],
+        'Composite decking': ['Decking on supports above the existing floor, kept removable over the floor drain'],
+      },
+      optionNotes: {
+        'Tiles, laid over existing': 'Your existing waterproofing stays in place. If the old tiles are hollow or leaking, we will advise waterproofing after the site visit.',
+        'Tiles, hack and replace existing (with new waterproofing)': 'Hacking off old tiles damages the waterproofing underneath, so a new membrane and flood test are included. Leaving them out risks leaks into the unit below.',
+        'Composite decking': 'The existing floor is not disturbed, so no new waterproofing is needed. The floor drain stays reachable for cleaning.',
+      },
       note: 'Tiles are the practical choice: non-slip outdoor tiles. Composite decking gives a warm wood look but, unlike real timber, does not rot, warp or need oiling in our rain and humidity. Leave this unticked to keep your existing floor.',
     }],
     ['bpaint', 'Painting (weather-resistant)', 500, 'toggle', [
