@@ -59,12 +59,25 @@ If the image is not a floor plan, return an empty rooms list and say so in notes
 }
 
 module.exports = async function handler(req, res) {
+  // Setup check: open /api/read-floorplan in a browser. Shows whether the key is
+  // visible to this deployment. Never shows the key itself.
+  if (req.method === 'GET') {
+    const similar = Object.keys(process.env).filter((k) => /gemini|google|api_?key/i.test(k));
+    return res.status(200).json({
+      key_found: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+      environment: process.env.VERCEL_ENV || 'unknown',
+      branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
+      model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+      similar_variable_names: similar,
+    });
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'POST, GET');
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return res.status(500).json({ error: 'Floor plan reading is not configured' });
 
   const { mimeType, data, property, subtype } = req.body || {};
