@@ -316,6 +316,8 @@ const cheapestOption = (row) => optionsOf(row).reduce((a, k) => (row[2][k] < row
 const meta = (row) => row[5] || {};
 const isMeasured = (row) => row[3] === 'measured';
 const hasGrade = (row) => ['grade', 'floor'].includes(row[3]) || (isMeasured(row) && Boolean(meta(row).grade));
+const condOptions = (row) => (meta(row).decking ? [...CONDITIONS, DECKING] : CONDITIONS);
+const condLabel = (row, i) => condOptions(row)[i] || CONDITIONS[0];
 const hasCond = (row) => row[3] === 'floor' || (isMeasured(row) && Boolean(meta(row).condition));
 const FT_PER_M = 3.28084;
 
@@ -327,11 +329,17 @@ function runOf(sqm, sz) {
   const m = area / sz.depthM;
   return { area, m, ft: m * FT_PER_M };
 }
-const sizingFor = (room) => (roomItems(room).some((r) => meta(r).measure === 'wardrobeRun') ? SIZING.wardrobe : SIZING.kitchen);
+function sizingFor(room) {
+  const m = roomItems(room).map((r) => meta(r).measure);
+  if (m.includes('cabinetRun')) return SIZING.kitchen;
+  if (m.includes('wardrobeRun')) return SIZING.wardrobe;
+  return null;
+}
 // One line that shows the estimate, step by step.
 function workingText(room) {
   const sqm = Number(room.sqm);
   const sz = sizingFor(room);
+  if (!sz) return `Flooring covers the whole floor: ${sqm} sqm, about ${r1(sqm * SQFT_PER_SQM)} sq ft.`;
   const run = runOf(sqm, sz);
   return `${cap(sz.label)} take up ${Math.round(sz.share * 100)}% of the floor: ${Math.round(sz.share * 100)}% × ${sqm} sqm = ${r2(run.area)} sqm. `
     + `At a standard ${sz.depthM * 1000} mm depth, that is ${r2(run.area)} ÷ ${sz.depthM} = ${r1(run.m)} m, about ${r1(run.ft)} ft run.`;
@@ -381,7 +389,8 @@ function price(room, row, override = {}) {
     p *= q;
   }
   if (hasGrade(row) && x.grade === 'Premium') p *= PREMIUM_FACTOR;
-  if (hasCond(row)) p *= CONDITION_FACTOR[x.condition] ?? 1;
+  if (hasCond(row) && x.condition === 3 && meta(row).decking) p = (p / row[2]) * meta(row).decking;
+  else if (hasCond(row)) p *= CONDITION_FACTOR[x.condition] ?? 1;
   return Math.round(p);
 }
 const roomTotal = (room) => roomItems(room).reduce((a, row) => a + price(room, row), 0);
@@ -398,18 +407,15 @@ function detailLines(room, row) {
   if (['cab', 'counter', 'wardrobe', 'vanity', 'backsplash'].includes(row[0])) {
     lines.splice(1, 0, 'Dismantle or hack and remove existing installations where required and permitted; dispose of debris');
   }
+  if (hasCond(row)) {
+    const c = condOptions(row)[x.condition] ? x.condition : 0;
+    lines.splice(1, 0, ...WORKS_SCOPE[c], ...(meta(row).wet ? WET_SCOPE[c] : []));
+  }
   if (isMeasured(row) && quantity(room, row) != null) {
     const basis = meta(row).measure === 'floor'
       ? `the whole ${room.sqm} sqm floor`
       : `${sizingFor(room).label} covering ${Math.round(sizingFor(room).share * 100)}% of the ${room.sqm} sqm floor at ${sizingFor(room).depthM * 1000} mm deep`;
     lines.unshift(`Quantity: ${qtyText(room, row)}, based on ${basis}`);
-  }
-  if (hasCond(row)) {
-    lines.splice(1, 0, [
-      'Prepare bare or unfinished surface',
-      'Prepare existing finishes for overlay, subject to suitability',
-      'Hack and remove existing finishes; dispose of debris (where required and permitted)',
-    ][x.condition] || '');
   }
   return lines.filter(Boolean);
 }
@@ -420,7 +426,7 @@ const itemLabel = (room, row) => {
   if (isMeasured(row) && quantity(room, row) != null) bits.push(qtyText(room, row));
   if (isChoice(row)) bits.push(x.option);
   else if (hasGrade(row)) bits.push(x.grade);
-  if (hasCond(row)) bits.push(CONDITIONS[x.condition].toLowerCase());
+  if (hasCond(row)) bits.push(condLabel(row, x.condition).toLowerCase());
   return esc(row[1]) + (bits.length ? ` <span class="muted">(${esc(bits.join(', '))})</span>` : '');
 };
 
@@ -491,8 +497,8 @@ function sizeBox(room) {
     <p class="size-hint">${sqm
       ? `<strong>How we estimate:</strong> ${workingText(room)}${kitchen
         ? ` The countertop runs the same length, the backsplash is that length × ${SIZING.kitchen.backsplashHeightM * 1000} mm high, and flooring covers the whole ${sqm} sqm.`
-        : ''} Our designer confirms the exact layout on site.`
-      : `We price ${kitchen ? 'your kitchen' : 'built-in wardrobes'} from this room's floor size. You will find it on your floor plan, or multiply the length by the width in metres.`}</p>
+        : ''} ${sizingFor(room) ? 'Our designer confirms the exact layout on site.' : 'Our designer confirms the measurements on site.'}`
+      : `We price ${kitchen ? 'your kitchen' : sizingFor(room) ? 'built-in wardrobes' : 'the flooring'} from this room's floor size. You will find it on your floor plan, or multiply the length by the width in metres.`}</p>
   </div>`;
 }
 
@@ -525,14 +531,15 @@ function scopeStep() {
             return x.on ? money(price(room, row)) : `from ${money(fromPrice(room, row))}`;
           })()}</span>
         </label>
-        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(row[2])} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}.</p>` : ''}
+        ${isMeasured(row) && quantity(room, row) != null ? `<p class="scope-note">${qtyText(room, row).replace(/^a/, 'A')} at ${money(x.on && hasCond(row) && x.condition === 3 && meta(row).decking ? meta(row).decking : row[2])} per ${meta(row).unit}${hasGrade(row) ? ', Standard rate' : ''}${hasCond(row) ? (x.on && x.condition === 3 && meta(row).decking ? ' for decking' : ', before the works scope adjustment') : ''}.</p>` : ''}
         ${meta(row).note ? `<p class="scope-note">${esc(meta(row).note)}</p>` : ''}
+        ${x.on && hasCond(row) && meta(row).wet ? `<p class="scope-note">${esc(WET_NOTES[condOptions(row)[x.condition] ? x.condition : 0])}</p>` : ''}
         ${x.on && isChoice(row) && meta(row).optionNotes?.[x.option] ? `<p class="scope-note">${esc(meta(row).optionNotes[x.option])}</p>` : ''}
         ${x.on ? `
         <div class="scope-controls">
           ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${money(row[2][o])})</option>`).join('')}</select></label>` : ''}
           ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option ${x.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}
-          ${hasCond(row) ? `<label>Existing condition<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${CONDITIONS.map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+          ${hasCond(row) ? `<label>Works scope<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${condOptions(row).map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
         </div>
         <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
       </div>`;
@@ -745,7 +752,7 @@ function quoteText() {
     L.push('', `${r.name} (${themeOf(state.styles[r.id]).name}): ${money(roomTotal(r))}`);
     selectedItems(r).forEach((row) => {
       const x = item(r, row);
-      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + CONDITIONS[x.condition].toLowerCase() : ''}`);
+      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + x.grade : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
       L.push(`- ${row[1]}${detail}: ${money(price(r, row))}${meta(row).placeholder ? ' (placeholder price)' : ''}`);
     });
   });
