@@ -1,0 +1,36 @@
+/* Admin dashboard. Builds on styles.css and planner.css. */
+.admin .planner-intro { margin-bottom: 1.6rem; }
+.admin-signin { max-width: 420px; display: grid; gap: 0.4rem; }
+.admin-signin label { font-weight: 600; font-size: 0.9rem; color: var(--navy); margin-top: 0.4rem; }
+.admin-signin .btn { margin-top: 0.8rem; justify-self: start; }
+.admin-counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6rem; margin-bottom: 1.2rem; }
+.admin-counts div { background: var(--navy); color: #fff; border-radius: 14px; padding: 0.9rem 1rem; }
+.admin-counts strong { display: block; font-family: var(--serif); font-size: 1.8rem; line-height: 1; }
+.admin-counts span { font-size: 0.8rem; color: rgba(255,255,255,0.7); }
+.admin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
+.admin-tools .input { flex: 1; min-width: 240px; max-width: 420px; }
+.admin-check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: var(--muted); }
+.admin-client-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.admin-client h2 { margin: 0; }
+.admin-contact { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.92rem; }
+.admin-contact a { color: var(--navy); }
+.admin-stage { font-size: 0.8rem; font-weight: 600; padding: 0.3rem 0.8rem; border-radius: 999px; background: #ece7dd; color: var(--navy); }
+.admin-stage.stage-2 { background: #f7ebd2; color: #8a6418; }
+.admin-stage.stage-3 { background: #fbe1da; color: #a6432b; }
+.admin-stage.stage-4 { background: #dfe6f3; color: var(--navy); }
+.admin-stage.stage-5 { background: #dcefe1; color: #2f6b3f; }
+.admin-facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem; margin: 1.1rem 0; }
+.admin-facts dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.admin-facts dd { margin: 0.1rem 0 0; font-weight: 600; color: var(--navy); overflow-wrap: anywhere; }
+.admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.admin-note { margin-top: 1.1rem; display: grid; gap: 0.4rem; }
+.admin-note label { font-weight: 600; font-size: 0.9rem; color: var(--navy); }
+.admin-note textarea { resize: vertical; font: inherit; }
+.admin-note .btn { justify-self: start; }
+.admin-quote { white-space: pre-wrap; background: var(--cream); border-radius: 12px; padding: 1rem; font-size: 0.85rem; max-height: 420px; overflow: auto; margin-top: 1rem; }
+.admin-client .status { margin-top: 0.8rem; }
+@media (max-width: 800px) {
+  .admin-counts { grid-template-columns: repeat(2, 1fr); }
+  .admin-facts { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-signin[hidden] { display: none; }

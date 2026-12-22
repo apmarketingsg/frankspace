@@ -1,0 +1,172 @@
+/*
+  Frank Space admin dashboard. Admins are listed in public.admins (Supabase); the
+  database's row level security is what lets an admin read every client and change
+  their stage. This page only shows what the database allows, so a client who opens
+  it sees nothing.
+*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n) => (n == null ? '-' : 'S$' + Math.round(Number(n)).toLocaleString('en-SG'));
+  const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+  const stageOf = (n) => JOURNEY[n - 1];
+
+  let clients = [];
+  const open = new Set(); // client cards the admin has expanded
+
+  function show(which) {
+    $('admin-signin').hidden = which !== 'signin';
+    $('not-admin').hidden = which !== 'not-admin';
+    $('dashboard').hidden = which !== 'dashboard';
+  }
+
+  function renderUser() {
+    const u = Auth.user;
+    $('admin-user').innerHTML = u ? `<span class="auth-email">${esc(u.email)}</span><button type="button" class="link-btn" id="admin-out">Sign out</button>` : '';
+  }
+
+  async function start() {
+    renderUser();
+    if (!Auth.user) return show('signin');
+    const { data: isAdmin } = await Auth.db.rpc('is_admin');
+    if (!isAdmin) return show('not-admin');
+    show('dashboard');
+    await loadClients();
+  }
+
+  function warn(msg) { $('dash-status').textContent = msg; $('dash-status').hidden = !msg; }
+
+  async function loadClients() {
+    warn('');
+    const [p, j, q, s] = await Promise.all([
+      Auth.db.from('profiles').select('id, full_name, phone, email, created_at'),
+      Auth.db.from('journeys').select('*'),
+      Auth.db.from('quotes').select('user_id, ref, property, total, quote_text, updated_at').order('updated_at', { ascending: false }),
+      Auth.db.from('quote_submissions').select('user_id, ref, property, client_total, rate_card_total, created_at').order('created_at', { ascending: false }),
+    ]);
+    const err = [p, j, q, s].find((r) => r.error);
+    if (err) return warn(`Could not load clients (${err.error.message}).`);
+    const first = (rows, id) => rows.find((r) => r.user_id === id) || null;
+    clients = p.data.filter((c) => c.id !== Auth.user.id).map((c) => {
+      const journey = j.data.find((r) => r.user_id === c.id) || { stage: 1, notes: {} };
+      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length };
+    }).sort((a, b) => new Date(b.submission?.created_at || b.quote?.updated_at || b.created_at) - new Date(a.submission?.created_at || a.quote?.updated_at || a.created_at));
+    render();
+  }
+
+  function render() {
+    $('counts').innerHTML = JOURNEY.map((s) => `<div><strong>${clients.filter((c) => c.journey.stage === s.n).length}</strong><span>${esc(s.name)}</span></div>`).join('');
+    const term = $('search').value.trim().toLowerCase();
+    const list = clients.filter((c) => (!$('only-submitted').checked || c.submission)
+      && (!term || [c.full_name, c.phone, c.email, c.quote?.ref, c.submission?.ref].some((v) => String(v || '').toLowerCase().includes(term))));
+    $('clients').innerHTML = list.length ? list.map(card).join('') : '<p class="panel-hint">No clients match.</p>';
+  }
+
+  function card(c) {
+    const st = c.journey.stage;
+    const next = stageOf(st + 1);
+    const cur = stageOf(st);
+    const ref = c.submission?.ref || c.quote?.ref;
+    const total = c.submission ? c.submission.client_total : c.quote?.total;
+    const noteKey = cur.id;
+    return `
+    <article class="panel admin-client" data-client="${c.id}">
+      <div class="admin-client-head">
+        <div>
+          <h2>${esc(c.full_name || 'No name')}</h2>
+          <p class="admin-contact">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : 'No phone'} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>
+        </div>
+        <span class="admin-stage stage-${st}">Stage ${st}: ${esc(cur.name)}</span>
+      </div>
+      <dl class="admin-facts">
+        <div><dt>Quote</dt><dd>${ref ? esc(ref) : 'None yet'}</dd></div>
+        <div><dt>Home</dt><dd>${esc(c.submission?.property || c.quote?.property || '-')}</dd></div>
+        <div><dt>Total</dt><dd>${money(total)}</dd></div>
+        <div><dt>Submitted</dt><dd>${c.submission ? `${date(c.submission.created_at)}${c.submissions > 1 ? ` (${c.submissions} times)` : ''}` : 'Not yet'}</dd></div>
+        <div><dt>Registered</dt><dd>${date(c.created_at)}</dd></div>
+      </dl>
+      ${c.submission && c.submission.rate_card_total != null && Math.round(c.submission.rate_card_total) !== Math.round(c.submission.client_total) ? `<p class="status warn">Client total ${money(c.submission.client_total)} does not match the rate card total ${money(c.submission.rate_card_total)}. Check before signing.</p>` : ''}
+      <div class="admin-actions">
+        ${next ? `<button type="button" class="btn btn-small" data-do="advance">Approve and unlock ${esc(next.name)}</button>` : '<span class="muted">All stages unlocked.</span>'}
+        ${st > 1 ? `<button type="button" class="link-btn" data-do="back">Lock ${esc(cur.name)} again</button>` : ''}
+        ${c.quote?.quote_text ? `<button type="button" class="link-btn" data-do="toggle">${open.has(c.id) ? 'Hide quote' : 'View quote'}</button>` : ''}
+      </div>
+      ${st > 1 ? `
+      <div class="admin-note">
+        <label for="note-${c.id}">Note to client on ${esc(cur.name)}</label>
+        <textarea id="note-${c.id}" class="input" rows="3" maxlength="2000" placeholder="For example: Your HDB permit was approved on 5 Jan 2027. Works start on 12 Jan.">${esc(c.journey.notes[noteKey] || '')}</textarea>
+        <button type="button" class="btn btn-small btn-ghost" data-do="note" data-key="${noteKey}">Save note</button>
+      </div>` : ''}
+      ${open.has(c.id) && c.quote?.quote_text ? `<pre class="admin-quote">${esc(c.quote.quote_text)}</pre>` : ''}
+      <p class="status" data-row-status hidden></p>
+    </article>`;
+  }
+
+  async function saveJourney(c, patch, el, okMsg) {
+    const row = {
+      user_id: c.id,
+      stage: c.journey.stage,
+      notes: c.journey.notes,
+      quote_ref: c.journey.quote_ref || c.submission?.ref || c.quote?.ref || null,
+      ...patch,
+      updated_at: new Date().toISOString(),
+      updated_by: Auth.user.id,
+    };
+    const { error } = await Auth.db.from('journeys').upsert(row, { onConflict: 'user_id' });
+    if (error) {
+      const s = el.querySelector('[data-row-status]');
+      s.textContent = `Could not save (${error.message}).`; s.className = 'status warn'; s.hidden = false;
+      return;
+    }
+    c.journey = { ...c.journey, ...row };
+    render();
+    const s = document.querySelector(`[data-client="${c.id}"] [data-row-status]`);
+    if (s) { s.textContent = okMsg; s.className = 'status ok'; s.hidden = false; }
+  }
+
+  $('clients').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-do]');
+    if (!b) return;
+    const el = b.closest('[data-client]');
+    const c = clients.find((x) => x.id === el.dataset.client);
+    const st = c.journey.stage;
+    if (b.dataset.do === 'toggle') { open.has(c.id) ? open.delete(c.id) : open.add(c.id); return render(); }
+    if (b.dataset.do === 'advance') {
+      const next = stageOf(st + 1);
+      if (!confirm(`Unlock ${next.name} for ${c.full_name || c.email}? They will see it in their planner straight away.`)) return;
+      b.disabled = true;
+      return saveJourney(c, { stage: st + 1 }, el, `${next.name} is now open for this client.`);
+    }
+    if (b.dataset.do === 'back') {
+      if (!confirm(`Lock ${stageOf(st).name} again for ${c.full_name || c.email}?`)) return;
+      return saveJourney(c, { stage: st - 1 }, el, `${stageOf(st).name} is locked again.`);
+    }
+    if (b.dataset.do === 'note') {
+      const text = el.querySelector('textarea').value.trim();
+      const notes = { ...c.journey.notes };
+      if (text) notes[b.dataset.key] = text; else delete notes[b.dataset.key];
+      return saveJourney(c, { notes }, el, 'Note saved. The client sees it on their stage page.');
+    }
+  });
+
+  $('search').addEventListener('input', render);
+  $('only-submitted').addEventListener('change', render);
+  $('refresh').addEventListener('click', loadClients);
+  document.addEventListener('click', (e) => { if (e.target.id === 'admin-out') Auth.signOut(); });
+
+  $('admin-signin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const st = $('signin-status');
+    st.hidden = true;
+    if (!Auth.db) { st.textContent = 'Sign-in is not available right now.'; st.hidden = false; return; }
+    const { error } = await Auth.db.auth.signInWithPassword({ email: $('admin-email').value.trim().toLowerCase(), password: $('admin-password').value });
+    $('admin-password').value = '';
+    if (error) { st.textContent = /rate|too many/i.test(error.message) ? 'Too many attempts. Please wait a minute.' : 'That email and password do not match.'; st.hidden = false; }
+  });
+
+  // The session can be ready before this script runs, so start once it is, then on every change.
+  let last;
+  const onSession = () => { const id = Auth.user ? Auth.user.id : null; if (id !== last) { last = id; start(); } };
+  Auth.onChange(onSession);
+  Auth.ready.then(onSession);
+})();

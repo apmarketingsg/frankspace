@@ -870,6 +870,7 @@ function quoteStep() {
       ${state.submitted === submitKey() ? '<button type="button" class="link-btn" data-action="resubmit">Send again</button>' : ''}
     </div>
     <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.' : ''}</p>
+    <p class="muted next-stage-note">Once you sign your quote with us, the next stage, Permits &amp; preparation, opens in the tabs at the top of this page.</p>
     <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
   </section>
   ${stepNav()}`;

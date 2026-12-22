@@ -384,3 +384,43 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .login-tab { border: none; background: transparent; padding: 0.5rem 0.8rem; border-radius: 999px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .login-tab[aria-selected="true"] { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(20, 28, 48, 0.12); }
 .login-form .link-btn { font-size: inherit; }
+
+/* Renovation journey tabs (budget planner, then stages Frank Space unlocks) */
+.stage-tabs { padding-top: 1.4rem; }
+.stage-tabs ol {
+  list-style: none; margin: 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.35rem;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+}
+.stage-tabs button {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem; padding: 0.65rem 0.75rem; border: 0; border-radius: 12px;
+  background: transparent; color: var(--navy); font: inherit; font-size: 0.88rem; font-weight: 600; text-align: left; cursor: pointer;
+}
+.stage-tabs button:hover { background: #f1ede5; }
+.stage-tabs .journey-num {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+  background: #ece7dd; font-size: 0.75rem;
+}
+.stage-tabs .journey-name { flex: 1; line-height: 1.25; }
+.stage-tabs .journey-lock { width: 15px; height: 15px; flex-shrink: 0; }
+.stage-tabs li.current button { background: var(--navy); color: #fff; }
+.stage-tabs li.current .journey-num { background: var(--coral); color: #fff; }
+.stage-tabs li.done .journey-num { background: var(--mustard); color: #fff; }
+.stage-tabs li.locked button { color: #a7a196; cursor: not-allowed; }
+.stage-tabs li.locked button:hover { background: transparent; }
+.stage-tabs li.locked .journey-num { background: #f1ede5; }
+.journey-hint { margin: 0.7rem 0.3rem 0; font-size: 0.9rem; color: var(--muted); }
+.stage-tabs + .planner { padding-top: 1.6rem; }
+.stage-view { padding-top: 1.6rem; }
+.stage-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 2rem; align-items: start; margin-top: 2rem; }
+.stage-steps { margin: 0.6rem 0 0; padding-left: 1.3rem; display: grid; gap: 0.6rem; }
+.stage-steps li::marker { color: var(--coral); font-weight: 600; }
+.stage-note { border-color: var(--mustard); background: #fdf8ec; }
+.stage-note p:last-child { margin-bottom: 0; }
+.stage-you { position: sticky; top: 92px; }
+.next-stage-note { font-size: 0.9rem; margin: 0.8rem 0 0; }
+@media (max-width: 900px) {
+  .stage-tabs ol { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .stage-tabs li { flex: 0 0 auto; }
+  .stage-layout { grid-template-columns: 1fr; }
+  .stage-you { position: static; }
+}

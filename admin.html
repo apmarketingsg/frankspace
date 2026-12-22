@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Frank Space | Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="planner.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="planner-page">
+  <header class="site-header">
+    <nav class="nav container" aria-label="Admin">
+      <a href="index.html" class="logo">Frank<span>Space</span></a>
+      <div class="planner-header-actions"><span class="auth-area" id="admin-user"></span></div>
+    </nav>
+  </header>
+
+  <main class="planner container admin">
+    <div class="planner-intro">
+      <p class="eyebrow">Admin</p>
+      <h1>Clients and stages</h1>
+      <p class="lead">Approve a client's next stage to unlock it in their planner. Notes you save show on the client's stage page.</p>
+    </div>
+
+    <form class="panel admin-signin" id="admin-signin" hidden novalidate>
+      <h2>Admin sign-in</h2>
+      <label for="admin-email">Email</label>
+      <input type="email" id="admin-email" class="input" autocomplete="email" required>
+      <label for="admin-password">Password</label>
+      <input type="password" id="admin-password" class="input" autocomplete="current-password" required>
+      <button type="submit" class="btn">Sign in</button>
+      <p class="status warn" id="signin-status" hidden></p>
+    </form>
+
+    <section class="panel" id="not-admin" hidden>
+      <h2>No admin access</h2>
+      <p class="panel-hint">This account is a client account. Sign out and sign in with an admin account.</p>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div class="admin-counts" id="counts"></div>
+      <div class="admin-tools">
+        <input type="search" class="input" id="search" placeholder="Search name, phone, email or quote ref">
+        <label class="admin-check"><input type="checkbox" id="only-submitted"> Submitted quotes only</label>
+        <button type="button" class="link-btn" id="refresh">Refresh</button>
+      </div>
+      <p class="status warn" id="dash-status" hidden></p>
+      <div id="clients"></div>
+    </section>
+  </main>
+
+  <script src="vendor/supabase/supabase.js"></script>
+  <script src="auth.js"></script>
+  <script src="journey-stages.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

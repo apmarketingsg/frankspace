@@ -1,0 +1,68 @@
+/*
+  The client journey after the budget planner. Shared by the planner page (client view)
+  and the admin dashboard. Stage numbers match public.journeys.stage in Supabase:
+  1 budget planner, 2 permits and preparation, 3 construction and build,
+  4 inspection and handover, 5 moving in. A stage opens when Frank Space approves it.
+*/
+const JOURNEY = [
+  { n: 1, id: 'planner', name: 'Budget planner', short: 'Planner' },
+  {
+    n: 2, id: 'permits', name: 'Permits & preparation', short: 'Permits',
+    lead: 'Your quote is signed. We sort out approvals and get everything ready before work starts.',
+    steps: [
+      'We meet to go through your quote line by line and confirm every detail.',
+      'You sign the quote. This is what unlocks this stage.',
+      'Where your works need approval, we apply for it: a renovation permit from HDB for HDB flats, or approval from your condo management (MCST) for condos. Some managements also ask for a renovation deposit.',
+      'We agree a work schedule with you and order the materials that take longest to arrive.',
+      'We let your neighbours know when works will start.',
+    ],
+    you: [
+      'Your keys, or a date when we can get into your home.',
+      'For condos: any renovation form your management asks the owner to sign.',
+      'Final choices on finishes we have marked to confirm.',
+    ],
+  },
+  {
+    n: 3, id: 'build', name: 'Construction & build', short: 'Build',
+    lead: 'Works are underway. We keep you posted at every step.',
+    steps: [
+      'We protect floors, lifts and common areas before any work starts.',
+      'Hacking and removal of old finishes, where it is in your scope.',
+      'Wet works, wiring and plumbing.',
+      'Ceilings, flooring and tiling.',
+      'Carpentry is made off site and installed.',
+      'Painting, then lights, fittings and fixtures.',
+    ],
+    you: [
+      'Tell us early if you want to change anything. We quote every change in writing before we do it.',
+      'Join us on site when we ask you to check something.',
+    ],
+  },
+  {
+    n: 4, id: 'handover', name: 'Inspection & handover', short: 'Handover',
+    lead: 'Your home is nearly done. We check it together and fix anything that is not right.',
+    steps: [
+      'We walk through your home with you, room by room.',
+      'Anything not right goes on a defects list, and we fix it.',
+      'Final cleaning, if it is in your scope.',
+      'We hand over your keys, the warranty documents and the care guides for your finishes.',
+    ],
+    you: [
+      'Walk through the home with us and point out anything you are not happy with.',
+      'Sign off the handover once the defects list is cleared.',
+    ],
+  },
+  {
+    n: 5, id: 'movein', name: 'Moving in', short: 'Move in',
+    lead: 'Welcome home. We are still here if anything comes up.',
+    steps: [
+      'Book your movers and your internet and utilities set-up.',
+      'Air the home for a few days after painting and carpentry before you move in.',
+      'Keep the warranty documents and care guides we gave you at handover.',
+    ],
+    you: [
+      'Tell us about anything that comes up after you move in, and we will arrange a visit.',
+    ],
+  },
+];
+const JOURNEY_LAST = JOURNEY.length;

@@ -28,11 +28,11 @@ const Auth = (() => {
     client.auth.onAuthStateChange((_event, s) => {
       session = s;
       notify();
-      if (s && (pending || dlg.open)) finish(true);
+      if (s && dlg && (pending || dlg.open)) finish(true);
     });
   }
 
-  /* ---------- Dialog ---------- */
+  /* ---------- Dialog (planner page only; the admin page has its own form) ---------- */
   const $ = (sel) => dlg.querySelector(sel);
   let mode = 'register';
 
@@ -142,18 +142,18 @@ const Auth = (() => {
     status('That email and password do not match. New here? Create an account instead.', 'warn');
   }
 
-  dlg.addEventListener('click', (e) => {
+  if (dlg) dlg.addEventListener('click', (e) => {
     const a = e.target.closest('[data-login]');
     if (e.target === dlg || (a && a.dataset.login === 'close')) { finish(false); return; }
     if (!a) return;
     if (a.dataset.login === 'mode-register') setMode('register');
     if (a.dataset.login === 'mode-signin') setMode('signin');
   });
-  dlg.addEventListener('submit', (e) => {
+  if (dlg) dlg.addEventListener('submit', (e) => {
     e.preventDefault();
     if (mode === 'register') register(); else signIn();
   });
-  dlg.addEventListener('cancel', () => finish(false));
+  if (dlg) dlg.addEventListener('cancel', () => finish(false));
 
   /* ---------- Public ---------- */
   return {

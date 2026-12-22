@@ -12,6 +12,8 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `script.js`: mobile menu, stage tracker, scroll reveals
 - `assets/`: hero photo (hero-640 and hero-1000, WebP with JPEG fallback) and theme photos for the planner
 - `planner.html`, `planner.css`, `planner.js`: the six-step budget planner (home, rooms, scope of works, design themes, budget allocation, quote). Served at `/planner`.
+- `journey-stages.js`, `journey.js`: the renovation stage tabs on the planner page and the text of each stage
+- `admin.html`, `admin.css`, `admin.js`: the admin page at `/admin`, where Frank Space unlocks each client's next stage
 - `rates.js`: item names, included scope, notes, design themes and contact details. **No prices.** Prices live in Supabase (see "Prices" below).
 - `vercel.json`: turns on clean addresses, so `/planner.html` is served as `/planner`.
 - `api/read-floorplan.js`: Vercel serverless function that sends an uploaded floor plan to Gemini and returns the rooms and sizes it finds
@@ -84,6 +86,25 @@ Client copy from Gmail (while there is no domain):
 3. Supabase, Edge Functions, Secrets: add `GMAIL_USER` (the Gmail address) and `GMAIL_APP_PASSWORD` (the app password).
 4. When both are set, client copies go out from that Gmail account; your own copy still comes through Resend. Delete the two secrets once your domain is verified in Resend, and client copies switch back to Resend.
 5. Gmail limits how many emails an account can send per day, and the address clients see is the Gmail one.
+
+## Renovation stages and the admin page
+
+The planner page has five tabs: Budget planner, Permits & preparation, Construction & build, Inspection & handover, and Moving in. The budget planner is always open. Each later tab stays greyed out and locked until Frank Space approves it.
+
+To approve a stage, go to `/admin` and sign in with an admin account. It is the same email and password as a client account, but the account must be listed in the `admins` table in Supabase. Each client card shows their contact details, latest quote, submission date and current stage, with these actions:
+
+- **Approve and unlock** opens the next stage for that client straight away. Use it once the quote is signed to open Permits & preparation, and so on.
+- **Lock again** takes a client back one stage if you unlocked it by mistake.
+- **Note to client** saves a short update that the client sees at the top of that stage's page, for example the date a permit was approved.
+- **View quote** shows the quote text saved from their planner.
+
+To add another admin, have them register on the planner first, then run this in Supabase, SQL Editor, with their email:
+
+```sql
+insert into public.admins (user_id) select id from auth.users where lower(email) = lower('their@email.com');
+```
+
+The stage text clients see is in `journey-stages.js`. Row level security does the access control: a client can read only their own stage and cannot change it; only admins can read every client and change stages. The admin page is not linked from the site and is marked noindex.
 
 ## Prices (Supabase, private)
 
