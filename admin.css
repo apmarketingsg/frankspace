@@ -52,16 +52,17 @@
 .ms-stage h4 { display: flex; align-items: baseline; gap: 0.8rem; text-transform: none; letter-spacing: 0; font-size: 0.95rem; color: var(--navy); }
 .ms-stage h4 .link-btn { font-size: 0.85rem; font-weight: 500; }
 .ms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-.ms-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 150px 150px minmax(0, 1.4fr) auto; gap: 0.6rem; align-items: end; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-left: 4px solid #c9bfae; border-radius: 12px; }
+.ms-row { display: grid; grid-template-columns: minmax(0, 2fr) 160px 160px auto; gap: 0.6rem; align-items: end; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-left: 4px solid #c9bfae; border-radius: 12px; }
 .ms-row.ms-done { border-left-color: #2f6b3f; }
 .ms-row.ms-late { border-left-color: var(--coral); background: #fdf3f0; }
 .ms-row.ms-due { border-left-color: var(--navy); }
+.ms-row.ms-now { border-left-color: var(--mustard); }
+.ms-done-text { font-size: 0.85rem; font-weight: 600; color: #2f6b3f; white-space: nowrap; }
 .ms-row label { display: grid; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
 .ms-row .input { font: inherit; font-size: 0.88rem; padding: 0.4rem 0.6rem; max-width: none; width: 100%; }
-.ms-title { display: grid; align-self: center; }
-.ms-title small { color: var(--muted); font-size: 0.78rem; }
 .ms-buttons { display: flex; align-items: center; gap: 0.7rem; }
-.ms-add { display: grid; grid-template-columns: 190px minmax(0, 1fr) 160px auto; gap: 0.6rem; margin-top: 1rem; }
+.ms-add { display: grid; grid-template-columns: 190px minmax(0, 2fr) 160px 160px auto; align-items: end; gap: 0.6rem; margin-top: 1rem; }
+.ms-add label { display: grid; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
 .ms-add .input { font: inherit; font-size: 0.9rem; max-width: none; width: 100%; }
-@media (max-width: 1000px) { .ms-row { grid-template-columns: 1fr 1fr; } .ms-title, .ms-reason, .ms-buttons { grid-column: 1 / -1; } .ms-add { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .ms-row { grid-template-columns: 1fr 1fr; } .ms-desc, .ms-buttons { grid-column: 1 / -1; } .ms-add { grid-template-columns: 1fr; } }
 .admin-lock { font-size: 0.88rem; }

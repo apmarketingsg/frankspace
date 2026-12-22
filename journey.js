@@ -70,8 +70,7 @@
         return `<li class="tl-${st.kind}">
           <span class="tl-dot" aria-hidden="true">${st.kind === 'done' ? TICK : ''}</span>
           <div><strong>${escH(m.title)}</strong>
-            <span class="tl-when">${escH(st.when)}${st.kind === 'late' ? ' · <em>Behind plan</em>' : ''}</span>
-            ${milestoneMoved(m) ? `<span class="tl-moved">Moved from ${escH(fmtDay(m.first_planned_on))}${m.change_reason ? `: ${escH(m.change_reason)}` : ''}</span>` : ''}
+            <span class="tl-when">${escH(milestoneDates(m))}${st.kind === 'tbc' ? '' : ` · <em>${escH(st.label)}</em>`}</span>
           </div></li>`;
       }).join('')}</ol>
       ${updated ? `<p class="muted tl-updated">Last updated ${escH(new Date(updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</p>` : ''}
@@ -160,7 +159,7 @@
       const [j, d, m] = await Promise.all([
         Auth.db.from('journeys').select('stage, notes, quote_ref').eq('user_id', Auth.user.id).maybeSingle(),
         Auth.db.from('client_documents').select('id, category, title, path, file_name, mime, size_bytes, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }),
-        Auth.db.from('milestones').select('id, stage, title, planned_on, first_planned_on, done_on, change_reason, sort, created_at, updated_at').eq('user_id', Auth.user.id),
+        Auth.db.from('milestones').select('id, stage, title, start_on, end_on, done_on, sort, created_at, updated_at').eq('user_id', Auth.user.id),
       ]);
       if (j.data) journey = { ...j.data, stage: Number(j.data.stage) || 1, notes: j.data.notes || {} };
       if (Array.isArray(d.data)) docs = d.data;

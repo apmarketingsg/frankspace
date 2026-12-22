@@ -118,16 +118,15 @@
   function timelineBlock(c) {
     const st = c.journey.stage;
     const late = c.milestones.filter((x) => milestoneStatus(x).kind === 'late').length;
-    const stages = JOURNEY.filter((s) => s.n <= Math.max(st, 1) + 1);
+    const stages = JOURNEY.filter((s) => s.n <= st + 1);
     const cur = stageOf(st);
     const row = (x) => `
       <li class="ms-row ms-${milestoneStatus(x).kind}" data-ms="${x.id}">
-        <span class="ms-title"><strong>${esc(x.title)}</strong>${milestoneMoved(x) ? `<small>First planned ${fmtDay(x.first_planned_on)}</small>` : ''}</span>
-        <label>Planned<input type="date" class="input" data-ms-field="planned_on" value="${esc(x.planned_on || '')}"></label>
-        <label>Done<input type="date" class="input" data-ms-field="done_on" value="${esc(x.done_on || '')}"></label>
-        <label class="ms-reason">Reason if the date moved<input type="text" class="input" data-ms-field="change_reason" maxlength="300" value="${esc(x.change_reason || '')}" placeholder="Shown to the client"></label>
+        <label class="ms-desc">Description<input type="text" class="input" data-ms-field="title" maxlength="300" value="${esc(x.title)}"></label>
+        <label>Start date<input type="date" class="input" data-ms-field="start_on" value="${esc(x.start_on || '')}"></label>
+        <label>End date<input type="date" class="input" data-ms-field="end_on" value="${esc(x.end_on || '')}"></label>
         <span class="ms-buttons">
-          ${x.done_on ? '' : `<button type="button" class="link-btn" data-do="ms-done">Done today</button>`}
+          ${x.done_on ? `<span class="ms-done-text">Done ${fmtDay(x.done_on)}</span><button type="button" class="link-btn" data-do="ms-undo">Undo</button>` : '<button type="button" class="link-btn" data-do="ms-done">Done today</button>'}
           <button type="button" class="btn btn-small btn-ghost" data-do="ms-save">Save</button>
           <button type="button" class="link-btn" data-do="ms-del">Remove</button>
         </span>
@@ -137,50 +136,44 @@
         <summary><h3>Timeline</h3><span class="muted">${c.milestones.length ? `${c.milestones.filter((x) => x.done_on).length} of ${c.milestones.length} done${late ? ` · <strong class="ms-late-text">${late} behind plan</strong>` : ''}` : 'No milestones yet'}</span></summary>
         ${stages.map((s) => {
           const list = sortMilestones(c.milestones.filter((x) => x.stage === s.id));
-          return `<div class="ms-stage">
-            <h4>${esc(s.name)}${list.length ? '' : ` <button type="button" class="link-btn" data-do="ms-template" data-stage="${s.id}">Add suggested milestones</button>`}</h4>
-            ${list.length ? `<ul class="ms-list">${list.map(row).join('')}</ul>` : ''}
-          </div>`;
+          return list.length ? `<div class="ms-stage"><h4>${esc(s.name)}</h4><ul class="ms-list">${list.map(row).join('')}</ul></div>` : '';
         }).join('')}
         <div class="ms-add">
-          <select class="input" data-ms-new="stage" aria-label="Stage">${stages.map((s) => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
-          <input type="text" class="input" data-ms-new="title" maxlength="160" placeholder="Milestone, e.g. Permit approved">
-          <input type="date" class="input" data-ms-new="planned_on" aria-label="Planned date">
+          <label>Stage<select class="input" data-ms-new="stage">${stages.map((s) => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+          <label class="ms-desc">Description<input type="text" class="input" data-ms-new="title" maxlength="300" placeholder="e.g. Submit HDB renovation permit application"></label>
+          <label>Start date<input type="date" class="input" data-ms-new="start_on"></label>
+          <label>End date<input type="date" class="input" data-ms-new="end_on"></label>
           <button type="button" class="btn btn-small" data-do="ms-add">Add milestone</button>
         </div>
-        <p class="muted doc-hint">Clients see these on each stage page once the stage is open. Take planned dates from the schedule they sign. If you change a planned date, the first date stays visible, so add a short reason.</p>
+        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Take the dates from the schedule they signed.</p>
       </details>`;
   }
 
   async function msWrite(c, el, op, okMsg) {
     const { data, error } = await op;
-    if (error) return rowStatus(el, `Could not save (${error.message}).`, 'warn');
+    if (error) return rowStatus(el, /dates_check/.test(error.message) ? 'The end date cannot be before the start date.' : `Could not save (${error.message}).`, 'warn');
     openTimelines.add(c.id);
-    if (Array.isArray(data)) {
-      data.forEach((r) => {
-        const i = c.milestones.findIndex((x) => x.id === r.id);
-        if (i >= 0) c.milestones[i] = r; else c.milestones.push(r);
-      });
-    }
+    (Array.isArray(data) ? data : []).forEach((r) => {
+      const i = c.milestones.findIndex((x) => x.id === r.id);
+      if (i >= 0) c.milestones[i] = r; else c.milestones.push(r);
+    });
     render();
     const again = document.querySelector(`[data-client="${c.id}"]`);
     if (again) rowStatus(again, okMsg, 'ok');
   }
 
+  const badRange = (start, end) => start && end && end < start;
+
   async function milestoneAction(c, el, b) {
     const stamp = { updated_at: new Date().toISOString(), updated_by: Auth.user.id };
-    if (b.dataset.do === 'ms-template') {
-      const titles = MILESTONE_TEMPLATES[b.dataset.stage] || [];
-      const rows = titles.map((title, i) => ({ user_id: c.id, stage: b.dataset.stage, title, sort: i + 1, ...stamp }));
-      return msWrite(c, el, Auth.db.from('milestones').insert(rows).select(), 'Suggested milestones added. Give each a planned date, or remove the ones that do not apply.');
-    }
     if (b.dataset.do === 'ms-add') {
-      const stage = el.querySelector('[data-ms-new="stage"]').value;
-      const title = el.querySelector('[data-ms-new="title"]').value.trim();
-      const planned = el.querySelector('[data-ms-new="planned_on"]').value || null;
-      if (!title) return rowStatus(el, 'Give the milestone a name first.', 'warn');
+      const v = (f) => el.querySelector(`[data-ms-new="${f}"]`).value.trim() || null;
+      const stage = v('stage');
+      const title = v('title');
+      if (!title) return rowStatus(el, 'Write a description for the milestone first.', 'warn');
+      if (badRange(v('start_on'), v('end_on'))) return rowStatus(el, 'The end date cannot be before the start date.', 'warn');
       const sort = Math.max(0, ...c.milestones.filter((x) => x.stage === stage).map((x) => x.sort)) + 1;
-      return msWrite(c, el, Auth.db.from('milestones').insert({ user_id: c.id, stage, title, planned_on: planned, first_planned_on: planned, sort, ...stamp }).select(), 'Milestone added.');
+      return msWrite(c, el, Auth.db.from('milestones').insert({ user_id: c.id, stage, title, start_on: v('start_on'), end_on: v('end_on'), sort, ...stamp }).select(), 'Milestone added.');
     }
     const li = b.closest('[data-ms]');
     const ms = c.milestones.find((x) => x.id === li.dataset.ms);
@@ -193,12 +186,15 @@
       render();
       return;
     }
+    if (b.dataset.do === 'ms-done' || b.dataset.do === 'ms-undo') {
+      const done = b.dataset.do === 'ms-done' ? todayISO() : null;
+      return msWrite(c, el, Auth.db.from('milestones').update({ done_on: done, ...stamp }).eq('id', ms.id).select(), done ? `"${ms.title}" marked done today.` : `"${ms.title}" is no longer marked done.`);
+    }
     const val = (f) => li.querySelector(`[data-ms-field="${f}"]`).value.trim() || null;
-    const patch = { planned_on: val('planned_on'), done_on: b.dataset.do === 'ms-done' ? todayISO() : val('done_on'), change_reason: val('change_reason'), ...stamp };
-    if (!ms.first_planned_on && patch.planned_on) patch.first_planned_on = patch.planned_on;
-    const moved = (ms.first_planned_on || patch.first_planned_on) && patch.planned_on && (ms.first_planned_on || patch.first_planned_on) !== patch.planned_on;
-    if (moved && !patch.change_reason && !confirm('This planned date has moved from the first date given. Save without a reason for the client?')) return;
-    return msWrite(c, el, Auth.db.from('milestones').update(patch).eq('id', ms.id).select(), b.dataset.do === 'ms-done' ? `"${ms.title}" marked done today.` : 'Milestone saved.');
+    const patch = { title: val('title'), start_on: val('start_on'), end_on: val('end_on'), ...stamp };
+    if (!patch.title) return rowStatus(el, 'The description cannot be empty.', 'warn');
+    if (badRange(patch.start_on, patch.end_on)) return rowStatus(el, 'The end date cannot be before the start date.', 'warn');
+    return msWrite(c, el, Auth.db.from('milestones').update(patch).eq('id', ms.id).select(), 'Milestone saved.');
   }
 
   function docsBlock(c) {

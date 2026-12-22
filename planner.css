@@ -457,9 +457,12 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .tl-due .tl-dot { border-color: var(--navy); }
 .tl-late .tl-dot { border-color: var(--coral); background: #fdf3f0; }
 .timeline strong { display: block; color: var(--navy); }
-.tl-when, .tl-moved { display: block; font-size: 0.88rem; color: var(--muted); }
-.tl-late .tl-when em { font-style: normal; color: #a6432b; font-weight: 600; }
-.tl-moved { color: #8a6418; }
+.tl-when { display: block; font-size: 0.88rem; color: var(--muted); }
+.tl-when em { font-style: normal; font-weight: 600; }
+.tl-late .tl-when em { color: #a6432b; }
+.tl-done .tl-when em { color: #2f6b3f; }
+.tl-now .tl-when em { color: #8a6418; }
+.tl-now .tl-dot { border-color: var(--mustard); background: #fdf8ec; }
 .tl-updated { font-size: 0.8rem; margin: 0; }
 .stage-timeline.compact { margin-top: 1rem; }
 .stage-timeline.compact h2 { font-size: 1.1rem; }
