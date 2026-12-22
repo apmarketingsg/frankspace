@@ -446,3 +446,20 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .doc-feature .doc-title { padding: 0; }
 .signed-quote-link { margin: 0.8rem 0 0; }
 .stage-tabs .journey-num svg { width: 14px; height: 14px; }
+
+/* Stage timeline (client view) */
+.timeline-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.timeline { list-style: none; margin: 0.8rem 0 0; padding: 0; }
+.timeline li { position: relative; display: flex; gap: 0.9rem; padding-bottom: 1rem; }
+.timeline li:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 26px; bottom: 0; width: 2px; background: var(--line); }
+.tl-dot { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; color: #fff; background: var(--paper); border: 2px solid #c9bfae; }
+.tl-done .tl-dot { background: #2f6b3f; border-color: #2f6b3f; }
+.tl-due .tl-dot { border-color: var(--navy); }
+.tl-late .tl-dot { border-color: var(--coral); background: #fdf3f0; }
+.timeline strong { display: block; color: var(--navy); }
+.tl-when, .tl-moved { display: block; font-size: 0.88rem; color: var(--muted); }
+.tl-late .tl-when em { font-style: normal; color: #a6432b; font-weight: 600; }
+.tl-moved { color: #8a6418; }
+.tl-updated { font-size: 0.8rem; margin: 0; }
+.stage-timeline.compact { margin-top: 1rem; }
+.stage-timeline.compact h2 { font-size: 1.1rem; }

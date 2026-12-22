@@ -10,6 +10,7 @@
   const planner = document.querySelector('main.planner');
   let journey = { stage: 1, notes: {} };
   let docs = [];
+  let milestones = [];
   let thumbs = {};
   let current = 'planner';
   const DOCS_TAB = { n: 0, id: 'documents', name: 'Documents' };
@@ -37,6 +38,7 @@
 
   function renderStage(s) {
     const note = (journey.notes || {})[s.id];
+    const timeline = timelineHtml(s.id);
     const status = s.n < journey.stage ? 'Done' : 'In progress';
     view.innerHTML = `
       <div class="planner-intro">
@@ -47,12 +49,42 @@
       <div class="stage-layout">
         <div>
           ${note ? `<section class="panel stage-note"><p class="eyebrow">Update from Frank Space</p><p>${escH(note).replace(/\n/g, '<br>')}</p></section>` : ''}
+          ${timeline}
           <section class="panel"><h2>What happens</h2><ol class="stage-steps">${s.steps.map((t) => `<li>${escH(t)}</li>`).join('')}</ol></section>
         </div>
         <section class="panel stage-you"><h2>What we need from you</h2><ul class="subscopes">${s.you.map((t) => `<li>${escH(t)}</li>`).join('')}</ul>
           ${journey.quote_ref ? `<p class="muted">Quote reference <strong>${escH(journey.quote_ref)}</strong></p>` : ''}
           ${docs.some((d) => d.category === 'signed_quote') ? '<p class="signed-quote-link"><button type="button" class="btn btn-small btn-ghost" data-stage-tab="documents">Your signed quote and documents</button></p>' : ''}</section>
       </div>`;
+  }
+
+  function timelineHtml(stageId, compact = false) {
+    const list = sortMilestones(milestones.filter((m) => m.stage === stageId));
+    if (!list.length) return '';
+    const done = list.filter((m) => m.done_on).length;
+    const updated = list.map((m) => m.updated_at).sort().pop();
+    return `<section class="panel stage-timeline ${compact ? 'compact' : ''}">
+      <div class="timeline-head"><h2>${compact ? 'Your timeline' : 'Timeline'}</h2><span class="muted">${done} of ${list.length} done</span></div>
+      <ol class="timeline">${list.map((m) => {
+        const st = milestoneStatus(m);
+        return `<li class="tl-${st.kind}">
+          <span class="tl-dot" aria-hidden="true">${st.kind === 'done' ? TICK : ''}</span>
+          <div><strong>${escH(m.title)}</strong>
+            <span class="tl-when">${escH(st.when)}${st.kind === 'late' ? ' · <em>Behind plan</em>' : ''}</span>
+            ${milestoneMoved(m) ? `<span class="tl-moved">Moved from ${escH(fmtDay(m.first_planned_on))}${m.change_reason ? `: ${escH(m.change_reason)}` : ''}</span>` : ''}
+          </div></li>`;
+      }).join('')}</ol>
+      ${updated ? `<p class="muted tl-updated">Last updated ${escH(new Date(updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</p>` : ''}
+    </section>`;
+  }
+
+  // Stage 1 milestones (consultation, site survey and so on) sit beside the planner.
+  function renderPlannerTimeline() {
+    const aside = document.querySelector('.planner-summary');
+    if (!aside) return;
+    let box = document.getElementById('planner-timeline');
+    if (!box) { box = document.createElement('div'); box.id = 'planner-timeline'; aside.appendChild(box); }
+    box.innerHTML = timelineHtml('planner', true);
   }
 
   function docCard(d) {
@@ -123,15 +155,19 @@
   async function load() {
     journey = { stage: 1, notes: {} };
     docs = [];
+    milestones = [];
     if (Auth.user && Auth.db) {
-      const [j, d] = await Promise.all([
+      const [j, d, m] = await Promise.all([
         Auth.db.from('journeys').select('stage, notes, quote_ref').eq('user_id', Auth.user.id).maybeSingle(),
         Auth.db.from('client_documents').select('id, category, title, path, file_name, mime, size_bytes, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }),
+        Auth.db.from('milestones').select('id, stage, title, planned_on, first_planned_on, done_on, change_reason, sort, created_at, updated_at').eq('user_id', Auth.user.id),
       ]);
       if (j.data) journey = { ...j.data, notes: j.data.notes || {} };
       if (Array.isArray(d.data)) docs = d.data;
+      if (Array.isArray(m.data)) milestones = m.data;
       loadThumbs();
     }
+    renderPlannerTimeline();
     const want = location.hash.slice(1);
     const s = byId(want || current);
     show(open(s) ? s.id : 'planner', false);

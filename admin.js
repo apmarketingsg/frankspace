@@ -37,19 +37,20 @@
 
   async function loadClients() {
     warn('');
-    const [p, j, q, s, d] = await Promise.all([
+    const [p, j, q, s, d, m] = await Promise.all([
       Auth.db.from('profiles').select('id, full_name, phone, email, created_at'),
       Auth.db.from('journeys').select('*'),
       Auth.db.from('quotes').select('user_id, ref, property, total, updated_at').order('updated_at', { ascending: false }),
       Auth.db.from('quote_submissions').select('user_id, ref, property, client_total, rate_card_total, created_at').order('created_at', { ascending: false }),
       Auth.db.from('client_documents').select('*').order('created_at', { ascending: false }),
+      Auth.db.from('milestones').select('*'),
     ]);
-    const err = [p, j, q, s, d].find((r) => r.error);
+    const err = [p, j, q, s, d, m].find((r) => r.error);
     if (err) return warn(`Could not load clients (${err.error.message}).`);
     const first = (rows, id) => rows.find((r) => r.user_id === id) || null;
     clients = p.data.filter((c) => c.id !== Auth.user.id).map((c) => {
       const journey = j.data.find((r) => r.user_id === c.id) || { stage: 1, notes: {} };
-      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length, docs: d.data.filter((r) => r.user_id === c.id) };
+      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length, docs: d.data.filter((r) => r.user_id === c.id), milestones: m.data.filter((r) => r.user_id === c.id) };
     }).sort((a, b) => new Date(b.submission?.created_at || b.quote?.updated_at || b.created_at) - new Date(a.submission?.created_at || a.quote?.updated_at || a.created_at));
     render();
   }
@@ -97,9 +98,98 @@
         <textarea id="note-${c.id}" class="input" rows="3" maxlength="2000" placeholder="For example: Your HDB permit was approved on 5 Jan 2027. Works start on 12 Jan.">${esc(c.journey.notes[noteKey] || '')}</textarea>
         <button type="button" class="btn btn-small btn-ghost" data-do="note" data-key="${noteKey}">Save note</button>
       </div>` : ''}
+      ${timelineBlock(c)}
       ${docsBlock(c)}
       <p class="status" data-row-status hidden></p>
     </article>`;
+  }
+
+  const openTimelines = new Set(); // client cards with the timeline expanded
+
+  function timelineBlock(c) {
+    const st = c.journey.stage;
+    const late = c.milestones.filter((x) => milestoneStatus(x).kind === 'late').length;
+    const stages = JOURNEY.filter((s) => s.n <= Math.max(st, 1) + 1);
+    const cur = stageOf(st);
+    const row = (x) => `
+      <li class="ms-row ms-${milestoneStatus(x).kind}" data-ms="${x.id}">
+        <span class="ms-title"><strong>${esc(x.title)}</strong>${milestoneMoved(x) ? `<small>First planned ${fmtDay(x.first_planned_on)}</small>` : ''}</span>
+        <label>Planned<input type="date" class="input" data-ms-field="planned_on" value="${esc(x.planned_on || '')}"></label>
+        <label>Done<input type="date" class="input" data-ms-field="done_on" value="${esc(x.done_on || '')}"></label>
+        <label class="ms-reason">Reason if the date moved<input type="text" class="input" data-ms-field="change_reason" maxlength="300" value="${esc(x.change_reason || '')}" placeholder="Shown to the client"></label>
+        <span class="ms-buttons">
+          ${x.done_on ? '' : `<button type="button" class="link-btn" data-do="ms-done">Done today</button>`}
+          <button type="button" class="btn btn-small btn-ghost" data-do="ms-save">Save</button>
+          <button type="button" class="link-btn" data-do="ms-del">Remove</button>
+        </span>
+      </li>`;
+    return `
+      <details class="admin-timeline" data-timeline ${openTimelines.has(c.id) ? 'open' : ''}>
+        <summary><h3>Timeline</h3><span class="muted">${c.milestones.length ? `${c.milestones.filter((x) => x.done_on).length} of ${c.milestones.length} done${late ? ` · <strong class="ms-late-text">${late} behind plan</strong>` : ''}` : 'No milestones yet'}</span></summary>
+        ${stages.map((s) => {
+          const list = sortMilestones(c.milestones.filter((x) => x.stage === s.id));
+          return `<div class="ms-stage">
+            <h4>${esc(s.name)}${list.length ? '' : ` <button type="button" class="link-btn" data-do="ms-template" data-stage="${s.id}">Add suggested milestones</button>`}</h4>
+            ${list.length ? `<ul class="ms-list">${list.map(row).join('')}</ul>` : ''}
+          </div>`;
+        }).join('')}
+        <div class="ms-add">
+          <select class="input" data-ms-new="stage" aria-label="Stage">${stages.map((s) => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+          <input type="text" class="input" data-ms-new="title" maxlength="160" placeholder="Milestone, e.g. Permit approved">
+          <input type="date" class="input" data-ms-new="planned_on" aria-label="Planned date">
+          <button type="button" class="btn btn-small" data-do="ms-add">Add milestone</button>
+        </div>
+        <p class="muted doc-hint">Clients see these on each stage page once the stage is open. Take planned dates from the schedule they sign. If you change a planned date, the first date stays visible, so add a short reason.</p>
+      </details>`;
+  }
+
+  async function msWrite(c, el, op, okMsg) {
+    const { data, error } = await op;
+    if (error) return rowStatus(el, `Could not save (${error.message}).`, 'warn');
+    openTimelines.add(c.id);
+    if (Array.isArray(data)) {
+      data.forEach((r) => {
+        const i = c.milestones.findIndex((x) => x.id === r.id);
+        if (i >= 0) c.milestones[i] = r; else c.milestones.push(r);
+      });
+    }
+    render();
+    const again = document.querySelector(`[data-client="${c.id}"]`);
+    if (again) rowStatus(again, okMsg, 'ok');
+  }
+
+  async function milestoneAction(c, el, b) {
+    const stamp = { updated_at: new Date().toISOString(), updated_by: Auth.user.id };
+    if (b.dataset.do === 'ms-template') {
+      const titles = MILESTONE_TEMPLATES[b.dataset.stage] || [];
+      const rows = titles.map((title, i) => ({ user_id: c.id, stage: b.dataset.stage, title, sort: i + 1, ...stamp }));
+      return msWrite(c, el, Auth.db.from('milestones').insert(rows).select(), 'Suggested milestones added. Give each a planned date, or remove the ones that do not apply.');
+    }
+    if (b.dataset.do === 'ms-add') {
+      const stage = el.querySelector('[data-ms-new="stage"]').value;
+      const title = el.querySelector('[data-ms-new="title"]').value.trim();
+      const planned = el.querySelector('[data-ms-new="planned_on"]').value || null;
+      if (!title) return rowStatus(el, 'Give the milestone a name first.', 'warn');
+      const sort = Math.max(0, ...c.milestones.filter((x) => x.stage === stage).map((x) => x.sort)) + 1;
+      return msWrite(c, el, Auth.db.from('milestones').insert({ user_id: c.id, stage, title, planned_on: planned, first_planned_on: planned, sort, ...stamp }).select(), 'Milestone added.');
+    }
+    const li = b.closest('[data-ms]');
+    const ms = c.milestones.find((x) => x.id === li.dataset.ms);
+    if (b.dataset.do === 'ms-del') {
+      if (!confirm(`Remove "${ms.title}" from the timeline?`)) return;
+      const { error } = await Auth.db.from('milestones').delete().eq('id', ms.id);
+      if (error) return rowStatus(el, `Could not remove it (${error.message}).`, 'warn');
+      c.milestones = c.milestones.filter((x) => x.id !== ms.id);
+      openTimelines.add(c.id);
+      render();
+      return;
+    }
+    const val = (f) => li.querySelector(`[data-ms-field="${f}"]`).value.trim() || null;
+    const patch = { planned_on: val('planned_on'), done_on: b.dataset.do === 'ms-done' ? todayISO() : val('done_on'), change_reason: val('change_reason'), ...stamp };
+    if (!ms.first_planned_on && patch.planned_on) patch.first_planned_on = patch.planned_on;
+    const moved = (ms.first_planned_on || patch.first_planned_on) && patch.planned_on && (ms.first_planned_on || patch.first_planned_on) !== patch.planned_on;
+    if (moved && !patch.change_reason && !confirm('This planned date has moved from the first date given. Save without a reason for the client?')) return;
+    return msWrite(c, el, Auth.db.from('milestones').update(patch).eq('id', ms.id).select(), b.dataset.do === 'ms-done' ? `"${ms.title}" marked done today.` : 'Milestone saved.');
   }
 
   function docsBlock(c) {
@@ -187,6 +277,7 @@
     const el = b.closest('[data-client]');
     const c = clients.find((x) => x.id === el.dataset.client);
     const st = c.journey.stage;
+    if (b.dataset.do.startsWith('ms-')) return milestoneAction(c, el, b);
     if (b.dataset.do === 'open-doc') return openDoc(b.dataset.path);
     if (b.dataset.do === 'upload') return upload(c, el, b);
     if (b.dataset.do === 'del-doc') {
@@ -220,6 +311,11 @@
     }
   });
 
+  $('clients').addEventListener('toggle', (e) => {
+    if (!e.target.matches('[data-timeline]')) return;
+    const id = e.target.closest('[data-client]').dataset.client;
+    if (e.target.open) openTimelines.add(id); else openTimelines.delete(id);
+  }, true);
   $('search').addEventListener('input', render);
   $('only-submitted').addEventListener('change', render);
   $('refresh').addEventListener('click', loadClients);

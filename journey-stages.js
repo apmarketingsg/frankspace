@@ -93,3 +93,26 @@ async function openDoc(path) {
   if (error || !data) { if (w) w.close(); alert('We could not open this file just now. Please try again.'); return; }
   if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
 }
+
+/*
+  Timeline milestones per stage (public.milestones in Supabase). Admins add them with a
+  planned date and tick them off with the date done; clients see them on each stage page.
+  If a planned date moves, the first date and a short reason stay visible to the client.
+*/
+const MILESTONE_TEMPLATES = {
+  planner: ['Planner quote submitted', 'Consultation to review the quote', 'Site survey', '3D visuals shared', 'Quotation signed'],
+  permits: ['Materials selected', 'Permit application submitted', 'Permit approved', 'Renovation notice put up', 'Long-lead items ordered', 'Work schedule signed off'],
+  build: ['Site protection', 'Hacking and removal', 'Wet works, wiring and plumbing', 'Ceiling, flooring and tiling', 'Carpentry installed', 'Painting, lights and fittings'],
+  handover: ['Joint inspection', 'Defects fixed', 'Final cleaning', 'Keys and documents handed over'],
+  movein: ['Move-in day'],
+};
+const todayISO = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in the viewer's time zone
+const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+function milestoneStatus(m) {
+  if (m.done_on) return { kind: 'done', label: 'Done', when: `Done ${fmtDay(m.done_on)}` };
+  if (!m.planned_on) return { kind: 'tbc', label: 'Date to be confirmed', when: 'Date to be confirmed' };
+  if (m.planned_on < todayISO()) return { kind: 'late', label: 'Behind plan', when: `Planned ${fmtDay(m.planned_on)}` };
+  return { kind: 'due', label: 'Planned', when: `Planned ${fmtDay(m.planned_on)}` };
+}
+const milestoneMoved = (m) => Boolean(m.first_planned_on && m.planned_on && m.first_planned_on !== m.planned_on);
+const sortMilestones = (list) => [...list].sort((a, b) => (a.sort - b.sort) || String(a.planned_on || '9999').localeCompare(String(b.planned_on || '9999')) || a.created_at.localeCompare(b.created_at));

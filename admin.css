@@ -39,3 +39,28 @@
 .doc-upload .input { width: 100%; max-width: none; font: inherit; font-size: 0.9rem; }
 .doc-hint { font-size: 0.8rem; margin: 0.5rem 0 0; }
 @media (max-width: 800px) { .doc-upload { grid-template-columns: 1fr; } }
+
+/* Timeline editor */
+.admin-timeline { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px dashed var(--line); }
+.admin-timeline summary { display: flex; align-items: baseline; gap: 1rem; cursor: pointer; list-style: none; }
+.admin-timeline summary::-webkit-details-marker { display: none; }
+.admin-timeline summary h3 { font-size: 1.1rem; margin: 0; }
+.admin-timeline summary h3::before { content: '\25B8'; display: inline-block; margin-right: 0.4rem; color: var(--coral); transition: transform 0.15s; }
+.admin-timeline[open] summary h3::before { transform: rotate(90deg); }
+.ms-late-text { color: #a6432b; }
+.ms-stage { margin-top: 1rem; }
+.ms-stage h4 { display: flex; align-items: baseline; gap: 0.8rem; text-transform: none; letter-spacing: 0; font-size: 0.95rem; color: var(--navy); }
+.ms-stage h4 .link-btn { font-size: 0.85rem; font-weight: 500; }
+.ms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.ms-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 150px 150px minmax(0, 1.4fr) auto; gap: 0.6rem; align-items: end; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-left: 4px solid #c9bfae; border-radius: 12px; }
+.ms-row.ms-done { border-left-color: #2f6b3f; }
+.ms-row.ms-late { border-left-color: var(--coral); background: #fdf3f0; }
+.ms-row.ms-due { border-left-color: var(--navy); }
+.ms-row label { display: grid; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
+.ms-row .input { font: inherit; font-size: 0.88rem; padding: 0.4rem 0.6rem; max-width: none; width: 100%; }
+.ms-title { display: grid; align-self: center; }
+.ms-title small { color: var(--muted); font-size: 0.78rem; }
+.ms-buttons { display: flex; align-items: center; gap: 0.7rem; }
+.ms-add { display: grid; grid-template-columns: 190px minmax(0, 1fr) 160px auto; gap: 0.6rem; margin-top: 1rem; }
+.ms-add .input { font: inherit; font-size: 0.9rem; max-width: none; width: 100%; }
+@media (max-width: 1000px) { .ms-row { grid-template-columns: 1fr 1fr; } .ms-title, .ms-reason, .ms-buttons { grid-column: 1 / -1; } .ms-add { grid-template-columns: 1fr; } }
