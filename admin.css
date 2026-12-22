@@ -27,10 +27,15 @@
 .admin-note label { font-weight: 600; font-size: 0.9rem; color: var(--navy); }
 .admin-note textarea { resize: vertical; font: inherit; }
 .admin-note .btn { justify-self: start; }
-.admin-quote { white-space: pre-wrap; background: var(--cream); border-radius: 12px; padding: 1rem; font-size: 0.85rem; max-height: 420px; overflow: auto; margin-top: 1rem; }
 .admin-client .status { margin-top: 0.8rem; }
 @media (max-width: 800px) {
   .admin-counts { grid-template-columns: repeat(2, 1fr); }
   .admin-facts { grid-template-columns: repeat(2, 1fr); }
 }
 .admin-signin[hidden] { display: none; }
+.admin-docs { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px dashed var(--line); }
+.admin-docs h3 { font-size: 1.1rem; margin-bottom: 0.6rem; }
+.doc-upload { display: grid; grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; margin-top: 0.8rem; }
+.doc-upload .input { width: 100%; max-width: none; font: inherit; font-size: 0.9rem; }
+.doc-hint { font-size: 0.8rem; margin: 0.5rem 0 0; }
+@media (max-width: 800px) { .doc-upload { grid-template-columns: 1fr; } }

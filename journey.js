@@ -9,22 +9,27 @@
   const view = document.getElementById('stage-view');
   const planner = document.querySelector('main.planner');
   let journey = { stage: 1, notes: {} };
+  let docs = [];
+  let thumbs = {};
   let current = 'planner';
+  const DOCS_TAB = { n: 0, id: 'documents', name: 'Documents' };
 
   const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LOCK_ICON = '<svg class="journey-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const TICK = '&#10003;';
-  const byId = (id) => JOURNEY.find((s) => s.id === id) || JOURNEY[0];
-  const open = (s) => s.n <= journey.stage;
+  const byId = (id) => (id === DOCS_TAB.id ? DOCS_TAB : JOURNEY.find((s) => s.id === id) || JOURNEY[0]);
+  const open = (s) => (s === DOCS_TAB ? docs.length > 0 : s.n <= journey.stage);
+  const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6zM14 2v5h5M9 13h7M9 17h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>';
 
   function renderNav() {
-    nav.innerHTML = `<ol>${JOURNEY.map((s) => {
+    nav.innerHTML = `<ol>${[...JOURNEY, DOCS_TAB].map((s) => {
       const locked = !open(s);
-      const done = s.n < journey.stage;
+      const done = s !== DOCS_TAB && s.n < journey.stage;
       return `<li class="${s.id === current ? 'current' : ''} ${done ? 'done' : ''} ${locked ? 'locked' : ''}">
         <button type="button" data-stage-tab="${s.id}" ${locked ? 'aria-disabled="true"' : ''} ${s.id === current ? 'aria-current="page"' : ''}
-          title="${locked ? 'Opens once Frank Space approves the stage before it' : escH(s.name)}">
-          <span class="journey-num">${done ? TICK : s.n}</span><span class="journey-name">${escH(s.name)}</span>${locked ? LOCK_ICON : ''}
+          title="${locked ? (s === DOCS_TAB ? 'Your signed quote, designs and other files appear here once we upload them' : 'Opens once Frank Space approves the stage before it') : escH(s.name)}">
+          <span class="journey-num">${s === DOCS_TAB ? FILE_ICON : done ? TICK : s.n}</span><span class="journey-name">${escH(s.name)}</span>${locked ? LOCK_ICON : ''}
         </button></li>`;
     }).join('')}</ol>
     <p class="journey-hint" id="journey-hint" role="status" hidden></p>`;
@@ -45,8 +50,50 @@
           <section class="panel"><h2>What happens</h2><ol class="stage-steps">${s.steps.map((t) => `<li>${escH(t)}</li>`).join('')}</ol></section>
         </div>
         <section class="panel stage-you"><h2>What we need from you</h2><ul class="subscopes">${s.you.map((t) => `<li>${escH(t)}</li>`).join('')}</ul>
-          ${journey.quote_ref ? `<p class="muted">Quote reference <strong>${escH(journey.quote_ref)}</strong></p>` : ''}</section>
+          ${journey.quote_ref ? `<p class="muted">Quote reference <strong>${escH(journey.quote_ref)}</strong></p>` : ''}
+          ${docs.some((d) => d.category === 'signed_quote') ? '<p class="signed-quote-link"><button type="button" class="btn btn-small btn-ghost" data-stage-tab="documents">Your signed quote and documents</button></p>' : ''}</section>
       </div>`;
+  }
+
+  function docCard(d) {
+    const img = /^image\//.test(d.mime || '') && thumbs[d.path];
+    return `<button type="button" class="doc-card" data-open-doc="${escH(d.path)}" title="Open ${escH(d.title)}">
+      <span class="doc-thumb">${img ? `<img src="${escH(img)}" alt="" loading="lazy">` : /^video\//.test(d.mime || '') ? PLAY_ICON : FILE_ICON}</span>
+      <span class="doc-title"><strong>${escH(d.title)}</strong><small>${escH(docTypeName(d.category))} · ${new Date(d.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
+    </button>`;
+  }
+
+  function renderDocs() {
+    const signed = docs.filter((d) => d.category === 'signed_quote');
+    const groups = DOC_TYPES.filter((t) => t.id !== 'signed_quote').map((t) => [t, docs.filter((d) => d.category === t.id)]).filter(([, l]) => l.length);
+    view.innerHTML = `
+      <div class="planner-intro">
+        <p class="eyebrow">Your documents</p>
+        <h1>Documents</h1>
+        <p class="lead">Your signed quote, designs and other papers from Frank Space, in one place. Tap any file to open it.</p>
+      </div>
+      <div class="stage-layout docs-layout">
+        <div>
+          ${signed.map((d) => `<section class="panel doc-feature">
+            <span class="doc-thumb" style="width:64px;aspect-ratio:1;border-radius:12px">${FILE_ICON}</span>
+            <span class="doc-title"><span class="eyebrow" style="margin:0">Signed quote</span><strong>${escH(d.title)}</strong><small>Uploaded ${new Date(d.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
+            <button type="button" class="btn btn-small" data-open-doc="${escH(d.path)}">Open</button>
+          </section>`).join('')}
+          ${groups.length ? `<section class="panel">${groups.map(([t, l]) => `<div class="doc-group"><h3>${escH(t.name)}</h3><div class="doc-grid">${l.map(docCard).join('')}</div></div>`).join('')}</section>` : ''}
+        </div>
+        <section class="panel stage-you"><h2>About these files</h2><ul class="subscopes">
+          <li>The signed quote is the one that counts. The planner estimate was a starting point.</li>
+          <li>Only you and the Frank Space team can open these files.</li>
+          <li>Something missing or not right? Let your consultant know.</li></ul></section>
+      </div>`;
+  }
+
+  async function loadThumbs() {
+    const imgs = docs.filter((d) => /^image\//.test(d.mime || '') && !/heic/i.test(d.mime || '')).map((d) => d.path);
+    if (!imgs.length) return;
+    const { data } = await Auth.db.storage.from(DOC_BUCKET).createSignedUrls(imgs, 3600);
+    (data || []).forEach((r) => { if (r.signedUrl) thumbs[r.path] = r.signedUrl; });
+    if (current === DOCS_TAB.id) renderDocs();
   }
 
   function show(id, push = true) {
@@ -55,7 +102,8 @@
     current = s.id;
     planner.hidden = s.n !== 1;
     view.hidden = s.n === 1;
-    if (s.n !== 1) renderStage(s);
+    if (s === DOCS_TAB) renderDocs();
+    else if (s.n !== 1) renderStage(s);
     renderNav();
     if (push) history.replaceState(null, '', s.n === 1 ? location.pathname : `#${s.id}`);
     window.scrollTo({ top: 0 });
@@ -64,7 +112,9 @@
   function hint(s) {
     const el = document.getElementById('journey-hint');
     const prev = JOURNEY[s.n - 2];
-    el.textContent = !Auth.user
+    el.textContent = s === DOCS_TAB
+      ? (Auth.user ? 'Your signed quote, 3D designs and other files appear here once Frank Space uploads them.' : 'Sign in to see your documents.')
+      : !Auth.user
       ? `Sign in to see your renovation stages. ${s.name} opens once Frank Space approves it.`
       : `${s.name} opens once Frank Space approves ${prev.name.toLowerCase()}. We will be in touch.`;
     el.hidden = false;
@@ -72,18 +122,26 @@
 
   async function load() {
     journey = { stage: 1, notes: {} };
+    docs = [];
     if (Auth.user && Auth.db) {
-      const { data } = await Auth.db.from('journeys').select('stage, notes, quote_ref').eq('user_id', Auth.user.id).maybeSingle();
-      if (data) journey = { ...data, notes: data.notes || {} };
+      const [j, d] = await Promise.all([
+        Auth.db.from('journeys').select('stage, notes, quote_ref').eq('user_id', Auth.user.id).maybeSingle(),
+        Auth.db.from('client_documents').select('id, category, title, path, file_name, mime, size_bytes, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }),
+      ]);
+      if (j.data) journey = { ...j.data, notes: j.data.notes || {} };
+      if (Array.isArray(d.data)) docs = d.data;
+      loadThumbs();
     }
     const want = location.hash.slice(1);
     const s = byId(want || current);
     show(open(s) ? s.id : 'planner', false);
   }
 
-  nav.addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-stage-tab]');
-    if (b) show(b.dataset.stageTab);
+    if (b) return show(b.dataset.stageTab);
+    const d = e.target.closest('[data-open-doc]');
+    if (d) openDoc(d.dataset.openDoc);
   });
   // The session can be ready before this script runs, so load once it is, then on every change.
   let lastUser;

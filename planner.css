@@ -388,7 +388,7 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 /* Renovation journey tabs (budget planner, then stages Frank Space unlocks) */
 .stage-tabs { padding-top: 1.4rem; }
 .stage-tabs ol {
-  list-style: none; margin: 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.35rem;
+  list-style: none; margin: 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(5, 1fr) auto; gap: 0.35rem;
   background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
 }
 .stage-tabs button {
@@ -424,3 +424,25 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .stage-layout { grid-template-columns: 1fr; }
   .stage-you { position: static; }
 }
+
+/* Documents (shared by the client Documents tab and the admin page) */
+.doc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.doc-list li { display: flex; align-items: center; gap: 0.9rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.doc-type { font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; background: #ece7dd; color: var(--navy); white-space: nowrap; }
+.doc-title { flex: 1; min-width: 0; display: grid; }
+.doc-title strong { color: var(--navy); overflow-wrap: anywhere; }
+.doc-title small { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.doc-group + .doc-group { margin-top: 1.4rem; }
+.doc-group h3 { font-size: 1.05rem; margin-bottom: 0.6rem; }
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.8rem; }
+.doc-card { display: grid; text-align: left; font: inherit; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow: hidden; cursor: pointer; }
+.doc-card:hover { border-color: var(--navy); }
+.doc-thumb { aspect-ratio: 4 / 3; background: var(--cream); display: grid; place-items: center; color: var(--coral); }
+.doc-thumb { overflow: hidden; }
+.doc-thumb img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.doc-thumb svg { width: 42px; height: 42px; }
+.doc-card .doc-title { padding: 0.7rem 0.8rem; }
+.doc-feature { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-color: var(--navy); }
+.doc-feature .doc-title { padding: 0; }
+.signed-quote-link { margin: 0.8rem 0 0; }
+.stage-tabs .journey-num svg { width: 14px; height: 14px; }

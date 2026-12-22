@@ -96,7 +96,11 @@ To approve a stage, go to `/admin` and sign in with an admin account. It is the 
 - **Approve and unlock** opens the next stage for that client straight away. Use it once the quote is signed to open Permits & preparation, and so on.
 - **Lock again** takes a client back one stage if you unlocked it by mistake.
 - **Note to client** saves a short update that the client sees at the top of that stage's page, for example the date a permit was approved.
-- **View quote** shows the quote text saved from their planner.
+- **Documents for the client**: upload the signed quote, 3D designs, drawings, permits, variation orders, invoices, handover papers or anything else. Choose the type, give it a title the client will see, pick one or more files and press Upload. PDF, JPG, PNG, WebP, HEIC and MP4 are accepted, up to 50 MB each. **Open** checks a file and **Remove** deletes it.
+
+The planner total shows as "Planner estimate" because the signed quote you upload is the one that counts. When you approve Permits & preparation for a client with no signed quote uploaded, the page warns you first.
+
+Clients see their files in a **Documents** tab next to the stages. It stays locked until you upload their first file. The signed quote sits at the top, and the other files are grouped by type, with previews for images. Files are kept in a private Supabase Storage bucket, `client-docs`, in one folder per client. Only that client and admins can open them, through links that expire after a few minutes.
 
 To add another admin, have them register on the planner first, then run this in Supabase, SQL Editor, with their email:
 

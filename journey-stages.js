@@ -66,3 +66,30 @@ const JOURNEY = [
   },
 ];
 const JOURNEY_LAST = JOURNEY.length;
+
+/*
+  Documents Frank Space uploads for a client from the admin page (signed quote,
+  3D designs and so on). Ids match public.client_documents.category in Supabase.
+*/
+const DOC_TYPES = [
+  { id: 'signed_quote', name: 'Signed quote' },
+  { id: 'design_3d', name: '3D design' },
+  { id: 'drawings', name: 'Drawings & layouts' },
+  { id: 'permits', name: 'Permits & approvals' },
+  { id: 'variations', name: 'Variation orders' },
+  { id: 'invoices', name: 'Invoices & receipts' },
+  { id: 'handover', name: 'Handover & warranty' },
+  { id: 'other', name: 'Other' },
+];
+const DOC_BUCKET = 'client-docs';
+const DOC_MAX_BYTES = 50 * 1024 * 1024;
+const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.mp4';
+const docTypeName = (id) => (DOC_TYPES.find((t) => t.id === id) || DOC_TYPES[DOC_TYPES.length - 1]).name;
+const docSize = (b) => (b == null ? '' : b > 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+// Opens a private file in a new tab. The tab opens first so pop-up blockers allow it.
+async function openDoc(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await Auth.db.storage.from(DOC_BUCKET).createSignedUrl(path, 600);
+  if (error || !data) { if (w) w.close(); alert('We could not open this file just now. Please try again.'); return; }
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}

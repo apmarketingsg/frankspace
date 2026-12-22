@@ -12,7 +12,6 @@
   const stageOf = (n) => JOURNEY[n - 1];
 
   let clients = [];
-  const open = new Set(); // client cards the admin has expanded
 
   function show(which) {
     $('admin-signin').hidden = which !== 'signin';
@@ -38,18 +37,19 @@
 
   async function loadClients() {
     warn('');
-    const [p, j, q, s] = await Promise.all([
+    const [p, j, q, s, d] = await Promise.all([
       Auth.db.from('profiles').select('id, full_name, phone, email, created_at'),
       Auth.db.from('journeys').select('*'),
-      Auth.db.from('quotes').select('user_id, ref, property, total, quote_text, updated_at').order('updated_at', { ascending: false }),
+      Auth.db.from('quotes').select('user_id, ref, property, total, updated_at').order('updated_at', { ascending: false }),
       Auth.db.from('quote_submissions').select('user_id, ref, property, client_total, rate_card_total, created_at').order('created_at', { ascending: false }),
+      Auth.db.from('client_documents').select('*').order('created_at', { ascending: false }),
     ]);
-    const err = [p, j, q, s].find((r) => r.error);
+    const err = [p, j, q, s, d].find((r) => r.error);
     if (err) return warn(`Could not load clients (${err.error.message}).`);
     const first = (rows, id) => rows.find((r) => r.user_id === id) || null;
     clients = p.data.filter((c) => c.id !== Auth.user.id).map((c) => {
       const journey = j.data.find((r) => r.user_id === c.id) || { stage: 1, notes: {} };
-      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length };
+      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length, docs: d.data.filter((r) => r.user_id === c.id) };
     }).sort((a, b) => new Date(b.submission?.created_at || b.quote?.updated_at || b.created_at) - new Date(a.submission?.created_at || a.quote?.updated_at || a.created_at));
     render();
   }
@@ -69,6 +69,7 @@
     const ref = c.submission?.ref || c.quote?.ref;
     const total = c.submission ? c.submission.client_total : c.quote?.total;
     const noteKey = cur.id;
+    const signed = c.docs.find((x) => x.category === 'signed_quote');
     return `
     <article class="panel admin-client" data-client="${c.id}">
       <div class="admin-client-head">
@@ -81,15 +82,14 @@
       <dl class="admin-facts">
         <div><dt>Quote</dt><dd>${ref ? esc(ref) : 'None yet'}</dd></div>
         <div><dt>Home</dt><dd>${esc(c.submission?.property || c.quote?.property || '-')}</dd></div>
-        <div><dt>Total</dt><dd>${money(total)}</dd></div>
+        <div><dt>Planner estimate</dt><dd>${money(total)}</dd></div>
+        <div><dt>Signed quote</dt><dd>${signed ? `Uploaded ${date(signed.created_at)}` : 'Not uploaded'}</dd></div>
         <div><dt>Submitted</dt><dd>${c.submission ? `${date(c.submission.created_at)}${c.submissions > 1 ? ` (${c.submissions} times)` : ''}` : 'Not yet'}</dd></div>
-        <div><dt>Registered</dt><dd>${date(c.created_at)}</dd></div>
       </dl>
       ${c.submission && c.submission.rate_card_total != null && Math.round(c.submission.rate_card_total) !== Math.round(c.submission.client_total) ? `<p class="status warn">Client total ${money(c.submission.client_total)} does not match the rate card total ${money(c.submission.rate_card_total)}. Check before signing.</p>` : ''}
       <div class="admin-actions">
         ${next ? `<button type="button" class="btn btn-small" data-do="advance">Approve and unlock ${esc(next.name)}</button>` : '<span class="muted">All stages unlocked.</span>'}
         ${st > 1 ? `<button type="button" class="link-btn" data-do="back">Lock ${esc(cur.name)} again</button>` : ''}
-        ${c.quote?.quote_text ? `<button type="button" class="link-btn" data-do="toggle">${open.has(c.id) ? 'Hide quote' : 'View quote'}</button>` : ''}
       </div>
       ${st > 1 ? `
       <div class="admin-note">
@@ -97,9 +97,66 @@
         <textarea id="note-${c.id}" class="input" rows="3" maxlength="2000" placeholder="For example: Your HDB permit was approved on 5 Jan 2027. Works start on 12 Jan.">${esc(c.journey.notes[noteKey] || '')}</textarea>
         <button type="button" class="btn btn-small btn-ghost" data-do="note" data-key="${noteKey}">Save note</button>
       </div>` : ''}
-      ${open.has(c.id) && c.quote?.quote_text ? `<pre class="admin-quote">${esc(c.quote.quote_text)}</pre>` : ''}
+      ${docsBlock(c)}
       <p class="status" data-row-status hidden></p>
     </article>`;
+  }
+
+  function docsBlock(c) {
+    const list = [...c.docs].sort((a, b) => DOC_TYPES.findIndex((t) => t.id === a.category) - DOC_TYPES.findIndex((t) => t.id === b.category));
+    return `
+      <div class="admin-docs">
+        <h3>Documents for the client</h3>
+        ${list.length ? `<ul class="doc-list">${list.map((x) => `
+          <li>
+            <span class="doc-type">${esc(docTypeName(x.category))}</span>
+            <span class="doc-title"><strong>${esc(x.title)}</strong><small>${esc(x.file_name)} · ${docSize(x.size_bytes)} · ${date(x.created_at)}</small></span>
+            <button type="button" class="link-btn" data-do="open-doc" data-path="${esc(x.path)}">Open</button>
+            <button type="button" class="link-btn" data-do="del-doc" data-doc="${x.id}">Remove</button>
+          </li>`).join('')}</ul>` : '<p class="panel-hint">No documents yet. Start with the signed quote once the client has signed it.</p>'}
+        <div class="doc-upload">
+          <select class="input" data-doc-type aria-label="Document type">${DOC_TYPES.map((t) => `<option value="${t.id}" ${t.id === (c.docs.some((x) => x.category === 'signed_quote') ? 'design_3d' : 'signed_quote') ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+          <input type="text" class="input" data-doc-title maxlength="160" placeholder="Title the client sees, e.g. Signed quotation, 3D render of living room">
+          <input type="file" class="input" data-doc-file accept="${DOC_ACCEPT}" multiple aria-label="Choose files">
+          <button type="button" class="btn btn-small" data-do="upload">Upload</button>
+        </div>
+        <p class="muted doc-hint">PDF, JPG, PNG, WebP, HEIC or MP4, up to 50 MB each. Only this client and admins can open these files.</p>
+      </div>`;
+  }
+
+  function rowStatus(el, msg, kind) {
+    const st = el.querySelector('[data-row-status]');
+    st.textContent = msg; st.className = `status ${kind}`; st.hidden = !msg;
+  }
+
+  async function upload(c, el, btn) {
+    const files = [...el.querySelector('[data-doc-file]').files];
+    const category = el.querySelector('[data-doc-type]').value;
+    const typed = el.querySelector('[data-doc-title]').value.trim();
+    if (!files.length) return rowStatus(el, 'Choose a file to upload first.', 'warn');
+    const big = files.find((f) => f.size > DOC_MAX_BYTES);
+    if (big) return rowStatus(el, `${big.name} is over 50 MB. Please compress it or split it first.`, 'warn');
+    btn.disabled = true;
+    let done = 0;
+    for (const f of files) {
+      rowStatus(el, `Uploading ${f.name} (${done + 1} of ${files.length})...`, 'info');
+      const safe = f.name.normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').slice(-80);
+      const path = `${c.id}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safe}`;
+      const up = await Auth.db.storage.from(DOC_BUCKET).upload(path, f, { contentType: f.type || undefined, upsert: false });
+      if (up.error) { btn.disabled = false; return rowStatus(el, `Could not upload ${f.name} (${up.error.message}).`, 'warn'); }
+      const title = typed ? (files.length > 1 ? `${typed} (${done + 1})` : typed) : (files.length > 1 ? `${docTypeName(category)} (${done + 1})` : docTypeName(category));
+      const ins = await Auth.db.from('client_documents').insert({ user_id: c.id, category, title, path, file_name: f.name, mime: f.type || null, size_bytes: f.size, uploaded_by: Auth.user.id }).select().single();
+      if (ins.error) {
+        await Auth.db.storage.from(DOC_BUCKET).remove([path]);
+        btn.disabled = false;
+        return rowStatus(el, `Could not save ${f.name} (${ins.error.message}).`, 'warn');
+      }
+      c.docs.unshift(ins.data);
+      done += 1;
+    }
+    render();
+    const again = document.querySelector(`[data-client="${c.id}"]`);
+    if (again) rowStatus(again, `${done === 1 ? 'Document' : `${done} documents`} uploaded. The client can see ${done === 1 ? 'it' : 'them'} in their Documents tab.`, 'ok');
   }
 
   async function saveJourney(c, patch, el, okMsg) {
@@ -130,10 +187,24 @@
     const el = b.closest('[data-client]');
     const c = clients.find((x) => x.id === el.dataset.client);
     const st = c.journey.stage;
-    if (b.dataset.do === 'toggle') { open.has(c.id) ? open.delete(c.id) : open.add(c.id); return render(); }
+    if (b.dataset.do === 'open-doc') return openDoc(b.dataset.path);
+    if (b.dataset.do === 'upload') return upload(c, el, b);
+    if (b.dataset.do === 'del-doc') {
+      const doc = c.docs.find((x) => x.id === b.dataset.doc);
+      if (!doc || !confirm(`Remove "${doc.title}"? The client will no longer see it.`)) return;
+      const { error } = await Auth.db.from('client_documents').delete().eq('id', doc.id);
+      if (error) return rowStatus(el, `Could not remove it (${error.message}).`, 'warn');
+      await Auth.db.storage.from(DOC_BUCKET).remove([doc.path]);
+      c.docs = c.docs.filter((x) => x.id !== doc.id);
+      render();
+      const again = document.querySelector(`[data-client="${c.id}"]`);
+      if (again) rowStatus(again, 'Document removed.', 'ok');
+      return;
+    }
     if (b.dataset.do === 'advance') {
       const next = stageOf(st + 1);
-      if (!confirm(`Unlock ${next.name} for ${c.full_name || c.email}? They will see it in their planner straight away.`)) return;
+      const noSigned = st === 1 && !c.docs.some((x) => x.category === 'signed_quote');
+      if (!confirm(`${noSigned ? 'No signed quote is uploaded for this client yet. ' : ''}Unlock ${next.name} for ${c.full_name || c.email}? They will see it in their planner straight away.`)) return;
       b.disabled = true;
       return saveJourney(c, { stage: st + 1 }, el, `${next.name} is now open for this client.`);
     }
