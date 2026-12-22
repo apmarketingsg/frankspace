@@ -32,12 +32,13 @@ const FINISHES = {
   mix: { label: 'A mix of finished and bare areas', hint: 'Some rooms done, others not. We will go room by room in a later step.' },
   unsure: { label: 'Not sure', hint: 'That is fine. We will confirm it on the site visit.' },
 };
+// Only a BTO can have bare floors, so "bare" and "mix" (some rooms bare) are offered for BTO alone.
 const FINISHES_FOR = {
   'HDB:BTO': ['bare', 'new', 'mix', 'unsure'],
-  'HDB:Resale': ['good', 'worn', 'mix', 'unsure'],
-  'HDB:Existing': ['good', 'worn', 'mix', 'unsure'],
-  'Condo:TOP': ['new', 'mix', 'unsure'],
-  'Condo:Existing': ['good', 'worn', 'mix', 'unsure'],
+  'HDB:Resale': ['good', 'worn', 'unsure'],
+  'HDB:Existing': ['good', 'worn', 'unsure'],
+  'Condo:TOP': ['new', 'unsure'],
+  'Condo:Existing': ['good', 'worn', 'unsure'],
 };
 
 const ROOM_TYPES = [
@@ -70,6 +71,8 @@ const blank = () => ({
 });
 let state;
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') }; } catch { state = blank(); }
+// A plan saved before the finish options changed may hold one this home type no longer offers.
+if (state.finish && !(FINISHES_FOR[`${state.property}:${state.subtype}`] || []).includes(state.finish)) { state.finish = null; state.step = 0; }
 
 let planFile = null;        // the File object, kept in memory only
 let planPreviewUrl = null;
@@ -279,7 +282,17 @@ const STEPS = [
 const step1Ready = () => Boolean(state.property && state.subtype && state.finish);
 const catOf = (room) => (room.id === 'home' ? 'home' : ROOM_CATEGORY[room.type] || null);
 const roomItems = (room) => CATALOGUE[catOf(room)] || [];
-const defaultCondition = () => ({ bare: 0, new: 1, good: 1, worn: 2 }[state.finish] ?? 0);
+// "To lay new" needs a bare floor. Only a BTO hands over bare floors, and only in the living room
+// and bedrooms (HDB tiles kitchens, bathrooms and balconies), so every other floor starts from
+// overlay or hack and replace.
+const LAY_NEW = 0;
+const canLayNew = (row) => state.property === 'HDB' && state.subtype === 'BTO'
+  && ['bare', 'mix', 'unsure'].includes(state.finish) && meta(row).measure === 'floor' && !meta(row).wet;
+const condChoices = (row) => condOptions(row).map((_, i) => i).filter((i) => i !== LAY_NEW || canLayNew(row));
+const defaultCondition = (row) => {
+  const c = ({ bare: 0, new: 1, good: 1, worn: 2 }[state.finish] ?? 0);
+  return condChoices(row).includes(c) ? c : 1;
+};
 const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 const swatch = (t) => (t.image
   ? `<img class="swatch" src="${esc(t.image)}" alt="" loading="lazy">`
@@ -440,7 +453,8 @@ function fromPrice(room, row) {
   return b ? b.from : null;
 }
 function item(room, row) {
-  const x = state.items[itemKey(room, row)] || { on: Boolean(meta(row).defaultOn), grade: 'Standard', condition: defaultCondition() };
+  let x = state.items[itemKey(room, row)] || { on: Boolean(meta(row).defaultOn), grade: 'Standard', condition: defaultCondition(row) };
+  if (hasCond(row) && !condChoices(row).includes(x.condition)) x = { ...x, condition: defaultCondition(row) };
   if (isChoice(row) && !optionsOf(row).includes(x.option)) return { ...x, option: optionsOf(row)[0] };
   return x;
 }
@@ -667,7 +681,7 @@ function scopeStep() {
         <div class="scope-controls">
           ${isChoice(row) ? `<label>Option<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="option">${optionsOf(row).map((o) => `<option value="${esc(o)}" ${x.option === o ? 'selected' : ''}>${esc(o)} (${book(room, row)?.options?.[o] == null && book(room, row) ? 'at site visit' : money(book(room, row)?.options?.[o])})</option>`).join('')}</select></label>` : ''}
           ${hasGrade(row) ? `<label>Quality level<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="grade">${['Standard', 'Premium'].map((g) => `<option value="${g}" ${x.grade === g ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>` : ''}
-          ${hasCond(row) ? `<label>Works scope<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${condOptions(row).map((c, i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+          ${hasCond(row) ? `<label>Works scope<select class="input" data-room="${room.id}" data-item="${row[0]}" data-key="condition">${condChoices(row).map((i) => `<option value="${i}" ${x.condition === i ? 'selected' : ''}>${esc(condOptions(row)[i])}</option>`).join('')}</select></label>` : ''}
         </div>
         <details><summary>What is included</summary>${detailList(room, row)}</details>` : ''}
       </div>`;
