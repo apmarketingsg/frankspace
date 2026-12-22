@@ -463,3 +463,4 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .tl-updated { font-size: 0.8rem; margin: 0; }
 .stage-timeline.compact { margin-top: 1rem; }
 .stage-timeline.compact h2 { font-size: 1.1rem; }
+.lock-note { margin: 0 0 1rem; }

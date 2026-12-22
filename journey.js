@@ -162,7 +162,7 @@
         Auth.db.from('client_documents').select('id, category, title, path, file_name, mime, size_bytes, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }),
         Auth.db.from('milestones').select('id, stage, title, planned_on, first_planned_on, done_on, change_reason, sort, created_at, updated_at').eq('user_id', Auth.user.id),
       ]);
-      if (j.data) journey = { ...j.data, notes: j.data.notes || {} };
+      if (j.data) journey = { ...j.data, stage: Number(j.data.stage) || 1, notes: j.data.notes || {} };
       if (Array.isArray(d.data)) docs = d.data;
       if (Array.isArray(m.data)) milestones = m.data;
       loadThumbs();

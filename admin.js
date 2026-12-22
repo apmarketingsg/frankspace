@@ -91,6 +91,7 @@
       <div class="admin-actions">
         ${next ? `<button type="button" class="btn btn-small" data-do="advance">Approve and unlock ${esc(next.name)}</button>` : '<span class="muted">All stages unlocked.</span>'}
         ${st > 1 ? `<button type="button" class="link-btn" data-do="back">Lock ${esc(cur.name)} again</button>` : ''}
+        ${plannerLock(c)}
       </div>
       ${st > 1 ? `
       <div class="admin-note">
@@ -102,6 +103,14 @@
       ${docsBlock(c)}
       <p class="status" data-row-status hidden></p>
     </article>`;
+  }
+
+  // A client's planner is locked from their latest submission until an admin reopens it.
+  const reopenedAfterSubmit = (c) => Boolean(c.journey.planner_reopened_at && c.submission && new Date(c.journey.planner_reopened_at) > new Date(c.submission.created_at));
+  function plannerLock(c) {
+    if (!c.submission) return '';
+    if (reopenedAfterSubmit(c)) return `<span class="muted admin-lock">Planner reopened ${date(c.journey.planner_reopened_at)}. It locks again when they resubmit.</span>`;
+    return `<span class="muted admin-lock">Planner locked since ${date(c.submission.created_at)}</span><button type="button" class="link-btn" data-do="reopen">Reopen planner for changes</button>`;
   }
 
   const openTimelines = new Set(); // client cards with the timeline expanded
@@ -298,6 +307,10 @@
       if (!confirm(`${noSigned ? 'No signed quote is uploaded for this client yet. ' : ''}Unlock ${next.name} for ${c.full_name || c.email}? They will see it in their planner straight away.`)) return;
       b.disabled = true;
       return saveJourney(c, { stage: st + 1 }, el, `${next.name} is now open for this client.`);
+    }
+    if (b.dataset.do === 'reopen') {
+      if (!confirm(`Reopen the budget planner for ${c.full_name || c.email}? They can change their plan, and it locks again when they submit it.`)) return;
+      return saveJourney(c, { planner_reopened_at: new Date().toISOString() }, el, 'Planner reopened. The client can now change their plan.');
     }
     if (b.dataset.do === 'back') {
       if (!confirm(`Lock ${stageOf(st).name} again for ${c.full_name || c.email}?`)) return;

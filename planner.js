@@ -68,6 +68,8 @@ const blank = () => ({
   styles: {},              // roomId -> theme id
   activeRoom: null,
   quoteRef: null,
+  locked: null,          // { ref, at } once the quote is submitted; the planner is then read-only
+  lockedPrices: null,    // prices at submission, so a locked plan does not move with later rate changes
 });
 let state;
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') }; } catch { state = blank(); }
@@ -422,6 +424,8 @@ function priceRequest() {
 }
 // Ask the server for prices whenever what the client has chosen changes.
 function refreshPrices() {
+  // A locked plan keeps the prices it was submitted at, even if the rate card changes later.
+  if (isLocked() && state.lockedPrices) { priceBook = state.lockedPrices; pricesFailed = false; return; }
   const req = priceRequest();
   if (!Object.keys(req.items).length) return;
   const key = JSON.stringify(req);
@@ -538,7 +542,7 @@ function stepNav({ canContinue = true, note = '' } = {}) {
   const last = state.step === STEPS.length - 1;
   return `
   <div class="planner-actions">
-    ${state.step > 0 ? '<button type="button" class="btn btn-ghost" data-action="back">&larr; Back</button>' : ''}
+    ${state.step > 0 && !isLocked() ? '<button type="button" class="btn btn-ghost" data-action="back">&larr; Back</button>' : ''}
     <p class="nav-note">${note}</p>
     ${last ? '' : `<button type="button" class="btn" data-action="next" ${canContinue ? '' : 'disabled'}>Continue to ${STEPS[state.step + 1][0].toLowerCase()} &rarr;</button>`}
   </div>`;
@@ -841,6 +845,7 @@ function quoteStep() {
   const b = Number(state.budget) || 0;
   const total = grandTotal();
   const site = siteVisitRooms();
+  const sent = isLocked() || state.submitted === submitKey();
   return `
   <article class="quote" id="quote">
     <header class="quote-head">
@@ -878,14 +883,14 @@ function quoteStep() {
   <section class="panel no-print">
     <h2>What happens next</h2>
     <p class="panel-hint">Submit your quote to Frank Space and we will look at what we can take off it. We will call you to go through it, answer questions and arrange a site visit. Quote reference <strong>${esc(state.quoteRef)}</strong>.</p>
+    ${isLocked() ? `<p class="status ok lock-note">Your plan was submitted on ${esc(fmtLockDate())} and is now locked, so it stays the basis for our discussion with you. If you want to change anything, tell your consultant and we will reopen it for you.</p>` : ''}
     <div class="quote-actions">
-      <button type="button" class="btn" data-action="submit-quote" ${state.submitted === submitKey() ? 'disabled' : ''}>${state.submitted === submitKey() ? 'Submitted to Frank Space' : 'Submit to Frank Space for discount'}</button>
+      <button type="button" class="btn" data-action="submit-quote" ${sent ? 'disabled' : ''}>${sent ? 'Submitted to Frank Space' : 'Submit to Frank Space for discount'}</button>
       ${contactSet(CONTACT.phone) ? `<a class="btn btn-outline" href="tel:${esc(CONTACT.phone.replace(/\s/g, ''))}">Call ${esc(CONTACT.phone)}</a>` : ''}
-      ${state.submitted === submitKey() ? '<button type="button" class="link-btn" data-action="resubmit">Send again</button>' : ''}
     </div>
-    <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.' : ''}</p>
+    <p class="status info" id="submit-status" role="status" ${state.submitted === submitKey() && !isLocked() ? '' : 'hidden'}>${state.submitted === submitKey() ? 'Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.' : ''}</p>
     <p class="muted next-stage-note">Once you sign your quote with us, the next stage, Permits &amp; preparation, opens in the tabs at the top of this page.</p>
-    <p class="status info" id="quote-saved" role="status">Saving to your account...</p>
+    ${isLocked() ? '' : '<p class="status info" id="quote-saved" role="status">Saving to your account...</p>'}
   </section>
   ${stepNav()}`;
 }
@@ -960,13 +965,54 @@ async function submitQuote(btn) {
     const out = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(out.error || `status ${res.status}`);
     state.submitted = submitKey();
+    state.locked = { ref: state.quoteRef, at: new Date().toISOString() };
+    state.lockedPrices = priceBook;
     save();
-    btn.textContent = 'Submitted to Frank Space';
-    show(`Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.${out.copySent ? ` A copy is on its way to ${Auth.user.email}.` : ''}`, 'ok');
+    saveQuoteSoon(true); // store the plan exactly as submitted, the basis it is now locked to
+    render();
+    const done = document.getElementById('submit-status');
+    const show2 = (msg, kind) => { done.textContent = msg; done.className = `status ${kind}`; done.hidden = false; };
+    show2(`Thank you. Your quote is with our team and our consultant will get back to you for a friendly meetup.${out.copySent ? ` A copy is on its way to ${Auth.user.email}.` : ''}`, 'ok');
   } catch (e) {
     btn.disabled = false;
     btn.textContent = 'Submit to Frank Space for discount';
     show(/sign in/i.test(e.message) ? 'Your sign-in has expired. Please sign in again and resubmit.' : /hour/.test(e.message) ? e.message : 'We could not send your quote just now. Please try again in a minute, or call us.', 'warn');
+  }
+}
+
+/* ---------- Lock after submission ---------- */
+// Once a client submits, the planner locks to the plan they sent, so it stays the agreed basis.
+// The lock comes from their account, not this browser: their latest submission locks it unless
+// Frank Space reopened the planner after it (journeys.planner_reopened_at, set on the admin page).
+function isLocked() { return Boolean(state.locked); }
+const fmtLockDate = () => new Date(state.locked.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+let lockSyncing = false;
+async function syncLock() {
+  if (!Auth.user || !Auth.db || lockSyncing) return;
+  lockSyncing = true;
+  try {
+    const [s, j] = await Promise.all([
+      Auth.db.from('quote_submissions').select('ref, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }).limit(1),
+      Auth.db.from('journeys').select('planner_reopened_at').eq('user_id', Auth.user.id).maybeSingle(),
+    ]);
+    if (s.error || !Array.isArray(s.data)) return; // could not check: keep things as they are
+    const last = s.data[0];
+    const reopened = j.data && j.data.planner_reopened_at;
+    const locked = Boolean(last) && !(reopened && new Date(reopened) > new Date(last.created_at));
+    if (!locked) {
+      if (state.locked) { state.locked = null; state.lockedPrices = null; state.submitted = null; priceReqKey = ''; save(); render(); }
+      return;
+    }
+    if (state.locked && state.quoteRef === last.ref) return; // already showing the submitted plan
+    const q = await Auth.db.from('quotes').select('plan').eq('user_id', Auth.user.id).eq('ref', last.ref).maybeSingle();
+    if (q.data && q.data.plan) state = { ...blank(), ...q.data.plan };
+    state.quoteRef = last.ref;
+    state.locked = { ref: last.ref, at: last.created_at };
+    state.step = QUOTE_STEP;
+    state.submitted = submitKey();
+    save(); render();
+  } finally {
+    lockSyncing = false;
   }
 }
 
@@ -1028,7 +1074,8 @@ function renderAuthArea() {
 
 // Save the quote to the client's account so the team can follow up. Debounced.
 let saveTimer = null;
-function saveQuoteSoon() {
+function saveQuoteSoon(force = false) {
+  if (isLocked() && !force) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     if (!Auth.user || !Auth.db || state.step !== QUOTE_STEP || grandTotal() == null) return;
@@ -1063,6 +1110,7 @@ function render() {
   renderSummary();
   renderPlanRef();
   renderAuthArea();
+  document.getElementById('reset').hidden = isLocked();
   refreshPrices();
   const warn = document.getElementById('price-warning');
   if (warn) warn.hidden = !pricesFailed;
@@ -1071,6 +1119,7 @@ function render() {
 
 // Steps open in order: home details first, then rooms, then works in every room.
 function canReach(n) {
+  if (isLocked()) return n === QUOTE_STEP;
   if (n === 0) return true;
   if (!step1Ready()) return false;
   if (n <= 2) return true;
@@ -1308,7 +1357,7 @@ app.addEventListener('click', (e) => {
       setItem(el.dataset.room, el.dataset.item, el.dataset.key, el.dataset.value);
       break;
     case 'submit-quote': submitQuote(el); return;
-    case 'resubmit': state.submitted = null; break;
+    case 'resubmit': break;
     default: return;
   }
   save(); render();
@@ -1433,6 +1482,7 @@ document.getElementById('steps').addEventListener('click', (e) => {
 window.addEventListener('beforeprint', () => document.querySelectorAll('#quote details').forEach((d) => { d.open = true; }));
 
 document.getElementById('reset').addEventListener('click', () => {
+  if (isLocked()) return;
   if (!confirm('Clear your answers and start again?')) return;
   if (planPreviewUrl) URL.revokeObjectURL(planPreviewUrl);
   planFile = null; planPreviewUrl = null; setStatus('');
@@ -1446,8 +1496,12 @@ document.getElementById('auth-area').addEventListener('click', (e) => {
 
 // Re-draw when the client signs in or out. Signing out on the quote step goes back a step.
 Auth.onChange(() => {
+  // A submitted plan belongs to the account: clear it from this browser on sign-out.
+  if (!Auth.user && isLocked()) { state = blank(); save(); }
   if (state.step === QUOTE_STEP && !Auth.user) { state.step = QUOTE_STEP - 1; save(); }
   render();
+  syncLock();
 });
+Auth.ready.then(syncLock);
 
 render();
