@@ -544,7 +544,7 @@ function stepNav({ canContinue = true, note = '' } = {}) {
   <div class="planner-actions">
     ${state.step > 0 && !isLocked() ? '<button type="button" class="btn btn-ghost" data-action="back">&larr; Back</button>' : ''}
     <p class="nav-note">${note}</p>
-    ${last ? '' : `<button type="button" class="btn" data-action="next" ${canContinue ? '' : 'disabled'}>Continue to ${STEPS[state.step + 1][0].toLowerCase()} &rarr;</button>`}
+    ${last ? '' : `<button type="button" class="btn" data-action="next" ${canContinue ? '' : 'disabled'}>Continue<span class="nav-to"> to ${STEPS[state.step + 1][0].toLowerCase()}</span> &rarr;</button>`}
   </div>`;
 }
 
@@ -1107,6 +1107,8 @@ function render() {
     roomsStep, scopeStep, designStep, budgetStep, quoteStep,
   ][s]();
   renderSteps();
+  const curStep = document.querySelector('#steps li.current');
+  if (curStep) curStep.parentElement.scrollLeft = curStep.offsetLeft - curStep.parentElement.offsetLeft - 8;
   renderSummary();
   renderPlanRef();
   renderAuthArea();

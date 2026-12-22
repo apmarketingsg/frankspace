@@ -360,7 +360,6 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .room-row { grid-template-columns: 1fr 1fr 36px; }
   .room-row .size-cell { grid-column: 1 / 3; }
   .room-head { display: none; }
-  .planner-header-actions .link-btn { display: none; }
 }
 
 .quote-excl { margin: 0.4rem 0 1.2rem; font-weight: 600; color: var(--navy); }
@@ -467,3 +466,33 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .stage-timeline.compact { margin-top: 1rem; }
 .stage-timeline.compact h2 { font-size: 1.1rem; }
 .lock-note { margin: 0 0 1rem; }
+
+/* Phones: keep every control reachable and nothing wider than the screen */
+@media (max-width: 640px) {
+  .planner-header-actions { gap: 0.9rem; }
+  .planner-header-actions > .btn { display: none; } /* the logo already goes back to the site */
+  .planner-header-actions .link-btn { font-size: 0.9rem; white-space: nowrap; }
+  .logo { font-size: 1.3rem; }
+  .planner-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; }
+  .planner-actions .nav-note { grid-column: 1 / -1; grid-row: 1; margin: 0; }
+  .planner-actions .nav-note:empty { display: none; }
+  .planner-actions [data-action="next"] { grid-column: 2; justify-content: center; padding-left: 1rem; padding-right: 1rem; }
+  .planner-actions [data-action="next"]:only-child { grid-column: 1 / -1; }
+  .planner-actions .btn { white-space: normal; line-height: 1.25; text-align: center; }
+  .planner-actions [data-action="back"] { white-space: nowrap; }
+  .add-room-row { max-width: none; }
+  .add-room-row .btn { white-space: nowrap; flex-shrink: 0; }
+  .panel { padding: 1.3rem 1.1rem; }
+  .stage-tabs { padding-top: 1rem; }
+  .stage-tabs button { padding: 0.55rem 0.65rem; font-size: 0.84rem; }
+  .stage-tabs .journey-name { white-space: nowrap; }
+  .doc-feature { display: grid; grid-template-columns: auto 1fr; }
+  .doc-feature .btn { grid-column: 1 / -1; justify-self: stretch; text-align: center; justify-content: center; }
+  .doc-list li { flex-wrap: wrap; row-gap: 0.4rem; }
+  .doc-list .doc-title { flex-basis: 100%; order: -1; }
+  .login-form { padding: 1.6rem 1.2rem 1.3rem; }
+  .login-tab { white-space: nowrap; padding: 0.5rem 0.4rem; }
+  .login-dialog { max-height: calc(100dvh - 1.5rem); overflow-y: auto; }
+  .tl-when { overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) { .planner-actions .nav-to { display: none; } }

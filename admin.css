@@ -66,3 +66,17 @@
 .ms-add .input { font: inherit; font-size: 0.9rem; max-width: none; width: 100%; }
 @media (max-width: 1000px) { .ms-row { grid-template-columns: 1fr 1fr; } .ms-desc, .ms-buttons { grid-column: 1 / -1; } .ms-add { grid-template-columns: 1fr; } }
 .admin-lock { font-size: 0.88rem; }
+
+/* Phones */
+@media (max-width: 640px) {
+  .admin-counts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
+  .admin-counts div { padding: 0.6rem 0.45rem; border-radius: 10px; text-align: center; }
+  .admin-counts strong { font-size: 1.35rem; }
+  .admin-counts span { font-size: 0.66rem; line-height: 1.2; display: block; margin-top: 0.2rem; overflow-wrap: anywhere; hyphens: auto; }
+  .admin-tools .input { min-width: 0; flex-basis: 100%; max-width: none; }
+  .admin-actions .btn { width: 100%; justify-content: center; text-align: center; }
+  .ms-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0.7rem; }
+  .ms-buttons { flex-wrap: wrap; justify-content: space-between; row-gap: 0.4rem; }
+  .ms-row .input[type="date"], .ms-add .input[type="date"] { min-width: 0; }
+  .ms-add .btn, .doc-upload .btn { width: 100%; justify-content: center; }
+}
