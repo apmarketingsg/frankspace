@@ -21,7 +21,7 @@ const DECKING = 'To install decking'; // extra works scope, only on items with d
 const WORKS_SCOPE = [
   ['Prepare the bare or unfinished surface'],
   ['Check the existing finish is sound and level, then prepare it for overlay'],
-  ['Hack and remove the existing finish and screed; dispose of debris'],
+  ['Hack and remove the existing finish and screed; dispose of debris; lay a new screed to level the floor'],
   ['Decking on supports above the existing floor, removable over the floor drain'],
 ];
 // Extra lines for wet areas (kitchen, balcony): waterproofing by works scope.

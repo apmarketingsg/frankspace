@@ -122,7 +122,7 @@ Visitors cannot see the rate card: it is not in any file the website sends to a 
     - Zip blinds: `options` = `{"Manual": rate, "Motorised": rate}` per sq ft of opening. Invisible grilles: `price` per ft run of railing.
     - An item whose rate is blank shows "At site visit" and is left out of the total, so nothing is ever priced from a guess.
     - `confirmed` and `notes` show which rates are real.
-  - `rate_settings`: `wastage_pct` (extra flooring material, 0.10 = 10%), `hack_psf` (hacking and disposal per sq ft for "To hack and replace"; blank = at site visit), labour factors for each works scope, and `premium_factor`.
+  - `rate_settings`: `wastage_pct` (extra flooring material, 0.10 = 10%), `hack_psf` (hacking, debris disposal and new screed per sq ft of floor or tiled area for "To hack and replace", the usual way Singapore contractors quote it; blank = at site visit), labour factors for each works scope, and `premium_factor`.
 - **How quantities are worked out** (shown to the client in the planner):
   - Flooring: the room's floor size in sq ft. Material is bought for that area plus `wastage_pct`; labour is charged on the area itself.
   - Bathroom tiling: floor plus full-height walls, walls estimated as 4 x square root of the floor x 2.4 m (`SIZING.bathroom` in `rates.js`).

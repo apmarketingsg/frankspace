@@ -572,7 +572,7 @@ function rateNote(room, row) {
   if (b.pending) return `${q}. Priced at our site visit.`;
   if (b.parts) {
     const p = b.parts;
-    return `${q}. Material ${money2(p.material)} per sq ft on ${p.materialQty} sq ft (includes ${Math.round(p.wastage * 100)}% for off-cuts and breakage), labour ${money2(p.labour)} per sq ft${p.hack ? `, hacking and disposal ${money2(p.hack)} per sq ft` : ''}.`;
+    return `${q}. Material ${money2(p.material)} per sq ft on ${p.materialQty} sq ft (includes ${Math.round(p.wastage * 100)}% for off-cuts and breakage), labour ${money2(p.labour)} per sq ft${p.hack ? `, hacking, disposal and new screed ${money2(p.hack)} per sq ft on ${p.area} sq ft` : ''}.`;
   }
   if (hasCond(row) && x.condition === 3 && meta(row).decking) return `${q} at ${money2(b.unit)} per sq ft for decking.`;
   return `${q} at ${money2(b.unit)} per ${meta(row).unit}${hasGrade(row) ? ', Basic rate' : ''}${hasCond(row) ? ', before the works scope adjustment' : ''}.`;
