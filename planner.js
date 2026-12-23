@@ -917,6 +917,18 @@ function quoteText() {
   return L.join('\n');
 }
 
+// The same quote as data, so Frank Space can start a confirmed quote from it.
+function quoteData() {
+  const lines = [];
+  withHome().filter((r) => selectedItems(r).length).forEach((r) => {
+    selectedItems(r).forEach((row) => {
+      const label = itemLabel(r, row).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+      lines.push({ area: r.name, item: label, scope: detailLines(r, row), amount: isPending(r, row) ? null : price(r, row) });
+    });
+  });
+  return { home: homeLabel(), lines, excluded: exclusions(), site: siteVisitRooms().map((r) => r.name), authority: authority() };
+}
+
 // What was submitted: the reference plus the total, so a changed quote can be sent again.
 const submitKey = () => `${state.quoteRef}|${grandTotal()}`;
 const SUBMIT_URL = `${SUPABASE_URL}/functions/v1/submit-quote`;
@@ -1116,6 +1128,7 @@ function saveQuoteSoon(force = false) {
       total: grandTotal(),
       plan: state,
       quote_text: quoteText(),
+      quote_data: quoteData(),
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id,ref' });
     const el = document.getElementById('quote-saved');

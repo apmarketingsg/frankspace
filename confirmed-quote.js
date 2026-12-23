@@ -1,0 +1,102 @@
+/*
+  Confirmed quotes (public.confirmed_quotes in Supabase).
+  After the planner estimate, the Frank Space admin goes through it with the client, edits
+  the lines and prices, and issues a confirmed quote. Each change is a new version; an issued
+  version cannot be edited, only replaced by a newer one. The client prints, signs and the
+  signed scan goes into their documents. Shared by admin.js, journey.js and quote.html.
+*/
+const CQ = (() => {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+  const money = (n) => (n == null ? 'To be confirmed' : 'S$' + Math.round(Number(n)).toLocaleString('en-SG'));
+  const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  const ref = (q) => `${q.source_ref || 'FS'}-C${q.version}`;
+  const subtotal = (lines) => (lines || []).reduce((a, l) => a + (num(l.amount) || 0), 0);
+  const total = (q) => Math.max(0, subtotal(q.lines) - (num(q.discount) || 0));
+  const unpriced = (lines) => (lines || []).filter((l) => num(l.amount) == null).length;
+
+  // Lines grouped by area, in the order each area first appears.
+  function areas(lines) {
+    const out = [];
+    (lines || []).forEach((l) => {
+      const name = (l.area || '').trim() || 'General';
+      let g = out.find((x) => x.name === name);
+      if (!g) { g = { name, lines: [] }; out.push(g); }
+      g.lines.push(l);
+    });
+    return out;
+  }
+
+  const standardNotes = (excluded = [], authority = 'HDB or your condo management (MCST)') => [
+    'Not included:',
+    ...excluded.map((x) => `- ${x}`),
+    `- Permit and approval charges (${authority} or other authorities)`,
+    '',
+    'Payment terms: as set out in the contract.',
+    'Any change to the works or prices after signing is agreed in writing before it is carried out.',
+  ].join('\n');
+
+  // Start a confirmed quote from what the client submitted in the planner.
+  // Newer quotes carry structured lines (quote_data); older ones only have the quote text.
+  function fromPlanner(row) {
+    const d = row && row.quote_data;
+    if (d && Array.isArray(d.lines)) {
+      return {
+        home: d.home || row.property || '',
+        lines: d.lines.map((l) => ({ area: l.area, item: l.item, scope: (l.scope || []).join('\n'), amount: l.amount == null ? '' : l.amount })),
+        notes: standardNotes(d.excluded || [], d.authority),
+      };
+    }
+    const lines = [];
+    let area = 'General';
+    String((row && row.quote_text) || '').split('\n').forEach((t) => {
+      const head = t.match(/^([^-].*?)(?: \([^)]*\))?: (S\$[\d,]+|At site visit|S\$\.\.\.)$/);
+      if (head && !/^(Frank Space|Home|Unit size|My budget|Total estimate)/.test(t)) { area = head[1]; return; }
+      const item = t.match(/^- (.+): (S\$[\d,]+|At site visit|S\$\.\.\.)$/);
+      if (item) lines.push({ area, item: item[1], scope: '', amount: /^S\$[\d,]+$/.test(item[2]) ? Number(item[2].replace(/[^\d]/g, '')) : '' });
+    });
+    return { home: (row && row.property) || '', lines, notes: standardNotes() };
+  }
+
+  // The printable quotation, used by quote.html and the editor preview.
+  function documentHtml(q, client = {}) {
+    const groups = areas(q.lines);
+    const disc = num(q.discount) || 0;
+    const left = unpriced(q.lines);
+    return `
+    <article class="quote cq-doc ${q.status === 'draft' ? 'is-draft' : ''}">
+      <header class="quote-head">
+        <div><span class="logo">Frank<span>Space</span></span><p class="quote-tag">Just being Frank, from start to finish.</p></div>
+        <div class="quote-meta"><strong>${q.status === 'draft' ? 'Draft quotation' : 'Confirmed quotation'}</strong><span>Ref ${esc(ref(q))}</span><span>${day(q.issued_at || q.updated_at || Date.now())}</span></div>
+      </header>
+      <dl class="quote-facts">
+        <div><dt>Prepared for</dt><dd>${esc(client.full_name || '')}${client.phone ? `<br><span class="muted">${esc(client.phone)}</span>` : ''}${client.email ? `<br><span class="muted">${esc(client.email)}</span>` : ''}</dd></div>
+        ${q.home ? `<div><dt>Home</dt><dd>${esc(q.home)}</dd></div>` : ''}
+        ${q.source_ref ? `<div><dt>Based on planner estimate</dt><dd>${esc(q.source_ref)}</dd></div>` : ''}
+      </dl>
+      ${groups.map((g) => `
+        <section class="quote-room">
+          <div class="quote-room-head"><h3>${esc(g.name)}</h3><strong>${money(g.lines.reduce((a, l) => a + (num(l.amount) || 0), 0))}</strong></div>
+          ${g.lines.map((l) => `
+            <div class="quote-item">
+              <div class="quote-line"><span>${esc(l.item || '')}</span><span>${money(num(l.amount))}</span></div>
+              ${String(l.scope || '').trim() ? `<ul class="subscopes">${String(l.scope).split('\n').map((s) => s.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+            </div>`).join('')}
+        </section>`).join('')}
+      <div class="cq-sums">
+        ${disc ? `<div><span>Subtotal</span><span>${money(subtotal(q.lines))}</span></div><div class="cq-discount"><span>${esc(q.discount_label || 'Discount')}</span><span>- ${money(disc)}</span></div>` : ''}
+      </div>
+      <div class="quote-total"><span>Total</span><strong>${money(total(q))}</strong></div>
+      ${left ? `<p class="quote-excl">${left} ${left === 1 ? 'item is' : 'items are'} marked "To be confirmed" and not in this total.</p>` : ''}
+      ${String(q.notes || '').trim() ? `<div class="cq-notes">${esc(q.notes).replace(/\n/g, '<br>')}</div>` : ''}
+      <div class="cq-sign">
+        <div><p class="cq-sign-line"></p><p>Accepted by the client: signature, name and date</p></div>
+        <div><p class="cq-sign-line"></p><p>For Frank Space: signature, name and date</p></div>
+      </div>
+      <p class="quote-small">This confirmed quotation replaces the planner estimate${q.source_ref ? ` ${esc(q.source_ref)}` : ''} and any earlier version of this quotation.</p>
+    </article>`;
+  }
+
+  return { esc, num, money, day, ref, subtotal, total, unpriced, areas, fromPlanner, standardNotes, documentHtml };
+})();

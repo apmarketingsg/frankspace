@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Frank Space | Confirmed quotation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="planner.css">
+</head>
+<body class="planner-page">
+  <header class="site-header">
+    <nav class="nav container" aria-label="Quotation">
+      <a href="index.html" class="logo">Frank<span>Space</span></a>
+      <div class="planner-header-actions no-print">
+        <button type="button" class="btn btn-small" id="print" hidden>Print</button>
+        <a href="planner.html#documents" class="btn btn-small btn-ghost" id="back">Back</a>
+      </div>
+    </nav>
+  </header>
+  <main class="planner container cq-page">
+    <p class="status warn no-print" id="cq-status" hidden></p>
+    <div id="cq"></div>
+  </main>
+  <script src="vendor/supabase/supabase.js"></script>
+  <script src="auth.js"></script>
+  <script src="confirmed-quote.js"></script>
+  <script>
+    (() => {
+      const box = document.getElementById('cq');
+      const say = (msg) => { const s = document.getElementById('cq-status'); s.innerHTML = msg; s.hidden = !msg; };
+      const id = new URLSearchParams(location.search).get('id');
+      if (document.referrer.includes('/admin')) document.getElementById('back').href = "admin.html";
+      document.getElementById('print').addEventListener('click', () => window.print());
+      async function load() {
+        if (!id) return say('This link is missing the quotation. Open it again from your documents.');
+        if (!Auth.user) return say('Please <a href="planner.html">sign in on the planner page</a> to see this quotation.');
+        const { data: q, error } = await Auth.db.from('confirmed_quotes').select('*').eq('id', id).maybeSingle();
+        if (error || !q) return say('We could not find this quotation, or it has not been issued to you yet.');
+        const { data: p } = await Auth.db.from('profiles').select('full_name, phone, email').eq('id', q.user_id).maybeSingle();
+        say(q.status === 'draft' ? 'Draft: this version has not been issued to the client yet.' : '');
+        document.title = `Frank Space | ${CQ.ref(q)}`;
+        box.innerHTML = CQ.documentHtml(q, p || {});
+        document.getElementById('print').hidden = false;
+      }
+      let last;
+      const go = () => { const u = Auth.user ? Auth.user.id : null; if (u !== last) { last = u; load(); } };
+      Auth.onChange(go);
+      Auth.ready.then(go);
+    })();
+  </script>
+</body>
+</html>

@@ -11,6 +11,7 @@
   let journey = { stage: 1, notes: {} };
   let docs = [];
   let milestones = [];
+  let cqs = []; // confirmed quotes issued to this client (drafts stay hidden by the database)
   let thumbs = {};
   let current = 'planner';
   const DOCS_TAB = { n: 0, id: 'documents', name: 'Documents' };
@@ -19,7 +20,7 @@
   const LOCK_ICON = '<svg class="journey-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const TICK = '&#10003;';
   const byId = (id) => (id === DOCS_TAB.id ? DOCS_TAB : JOURNEY.find((s) => s.id === id) || JOURNEY[0]);
-  const open = (s) => (s === DOCS_TAB ? docs.length > 0 : s.n <= journey.stage);
+  const open = (s) => (s === DOCS_TAB ? docs.length > 0 || cqs.length > 0 : s.n <= journey.stage);
   const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6zM14 2v5h5M9 13h7M9 17h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>';
 
@@ -105,6 +106,7 @@
       </div>
       <div class="stage-layout docs-layout">
         <div>
+          ${cqs.length ? cqCard() : ''}
           ${signed.map((d) => `<section class="panel doc-feature">
             <span class="doc-thumb" style="width:64px;aspect-ratio:1;border-radius:12px">${FILE_ICON}</span>
             <span class="doc-title"><span class="eyebrow" style="margin:0">Signed quote</span><strong>${escH(d.title)}</strong><small>Uploaded ${new Date(d.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
@@ -114,9 +116,23 @@
         </div>
         <section class="panel stage-you"><h2>About these files</h2><ul class="subscopes">
           <li>The signed quote is the one that counts. The planner estimate was a starting point.</li>
+          <li>To sign your confirmed quotation, open it and print it, or sign the copy we bring to you. We upload the signed copy here.</li>
           <li>Only you and the Frank Space team can open these files.</li>
           <li>Something missing or not right? Let your consultant know.</li></ul></section>
       </div>`;
+  }
+
+  // The latest confirmed quote first, with earlier versions listed under it.
+  function cqCard() {
+    const [q, ...older] = cqs;
+    const signedAfter = docs.some((d) => d.category === 'signed_quote' && new Date(d.created_at) > new Date(q.issued_at));
+    return `<section class="panel doc-feature cq-feature">
+      <span class="doc-thumb" style="width:64px;aspect-ratio:1;border-radius:12px">${FILE_ICON}</span>
+      <span class="doc-title"><span class="eyebrow" style="margin:0">Confirmed quotation</span><strong>${escH(CQ.ref(q))} · ${escH(CQ.money(CQ.total(q)))}</strong>
+        <small>Issued ${escH(CQ.day(q.issued_at))} · ${signedAfter ? 'Signed copy below' : 'Awaiting your signature'}</small></span>
+      <a class="btn btn-small" href="quote.html?id=${escH(q.id)}">Open</a>
+      ${older.length ? `<p class="cq-older">Earlier versions: ${older.map((o) => `<a href="quote.html?id=${escH(o.id)}">${escH(CQ.ref(o))}</a>`).join(', ')}</p>` : ''}
+    </section>`;
   }
 
   async function loadThumbs() {
@@ -155,12 +171,15 @@
     journey = { stage: 1, notes: {} };
     docs = [];
     milestones = [];
+    cqs = [];
     if (Auth.user && Auth.db) {
-      const [j, d, m] = await Promise.all([
+      const [j, d, m, cq] = await Promise.all([
         Auth.db.from('journeys').select('stage, notes, quote_ref').eq('user_id', Auth.user.id).maybeSingle(),
         Auth.db.from('client_documents').select('id, category, title, path, file_name, mime, size_bytes, created_at').eq('user_id', Auth.user.id).order('created_at', { ascending: false }),
         Auth.db.from('milestones').select('id, stage, title, start_on, end_on, done_on, sort, created_at, updated_at').eq('user_id', Auth.user.id),
+        Auth.db.from('confirmed_quotes').select('id, version, source_ref, lines, discount, status, issued_at').eq('user_id', Auth.user.id).eq('status', 'issued').order('version', { ascending: false }),
       ]);
+      if (Array.isArray(cq.data)) cqs = cq.data;
       if (j.data) journey = { ...j.data, stage: Number(j.data.stage) || 1, notes: j.data.notes || {} };
       if (Array.isArray(d.data)) docs = d.data;
       if (Array.isArray(m.data)) milestones = m.data;

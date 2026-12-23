@@ -37,20 +37,21 @@
 
   async function loadClients() {
     warn('');
-    const [p, j, q, s, d, m] = await Promise.all([
+    const [p, j, q, s, d, m, cq] = await Promise.all([
       Auth.db.from('profiles').select('id, full_name, phone, email, created_at'),
       Auth.db.from('journeys').select('*'),
       Auth.db.from('quotes').select('user_id, ref, property, total, updated_at').order('updated_at', { ascending: false }),
       Auth.db.from('quote_submissions').select('user_id, ref, property, client_total, rate_card_total, created_at').order('created_at', { ascending: false }),
       Auth.db.from('client_documents').select('*').order('created_at', { ascending: false }),
       Auth.db.from('milestones').select('*'),
+      Auth.db.from('confirmed_quotes').select('*').order('version', { ascending: false }),
     ]);
-    const err = [p, j, q, s, d, m].find((r) => r.error);
+    const err = [p, j, q, s, d, m, cq].find((r) => r.error);
     if (err) return warn(`Could not load clients (${err.error.message}).`);
     const first = (rows, id) => rows.find((r) => r.user_id === id) || null;
     clients = p.data.filter((c) => c.id !== Auth.user.id).map((c) => {
       const journey = j.data.find((r) => r.user_id === c.id) || { stage: 1, notes: {} };
-      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length, docs: d.data.filter((r) => r.user_id === c.id), milestones: m.data.filter((r) => r.user_id === c.id) };
+      return { ...c, journey: { ...journey, notes: journey.notes || {} }, quote: first(q.data, c.id), submission: first(s.data, c.id), submissions: s.data.filter((r) => r.user_id === c.id).length, docs: d.data.filter((r) => r.user_id === c.id), milestones: m.data.filter((r) => r.user_id === c.id), cqs: cq.data.filter((r) => r.user_id === c.id) };
     }).sort((a, b) => new Date(b.submission?.created_at || b.quote?.updated_at || b.created_at) - new Date(a.submission?.created_at || a.quote?.updated_at || a.created_at));
     render();
   }
@@ -99,6 +100,7 @@
         <textarea id="note-${c.id}" class="input" rows="3" maxlength="2000" placeholder="For example: Your HDB permit was approved on 5 Jan 2027. Works start on 12 Jan.">${esc(c.journey.notes[noteKey] || '')}</textarea>
         <button type="button" class="btn btn-small btn-ghost" data-do="note" data-key="${noteKey}">Save note</button>
       </div>` : ''}
+      ${typeof AdminQuote !== 'undefined' ? AdminQuote.block(c) : ''}
       ${timelineBlock(c)}
       ${docsBlock(c)}
       <p class="status" data-row-status hidden></p>
@@ -283,6 +285,7 @@
     const c = clients.find((x) => x.id === el.dataset.client);
     const st = c.journey.stage;
     if (b.dataset.do.startsWith('ms-')) return milestoneAction(c, el, b);
+    if (b.dataset.do.startsWith('cq-')) return AdminQuote.action(c, el, b);
     if (b.dataset.do === 'open-doc') return openDoc(b.dataset.path);
     if (b.dataset.do === 'upload') return upload(c, el, b);
     if (b.dataset.do === 'del-doc') {
@@ -339,6 +342,8 @@
     $('admin-password').value = '';
     if (error) { st.textContent = /rate|too many/i.test(error.message) ? 'Too many attempts. Please wait a minute.' : 'That email and password do not match.'; st.hidden = false; }
   });
+
+  window.AdminApp = { render: () => render(), rowStatus: (el, m, k) => rowStatus(el, m, k), find: (id) => clients.find((x) => x.id === id) };
 
   // The session can be ready before this script runs, so start once it is, then on every change.
   let last;
