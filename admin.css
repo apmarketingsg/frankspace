@@ -80,3 +80,4 @@
   .ms-row .input[type="date"], .ms-add .input[type="date"] { min-width: 0; }
   .ms-add .btn, .doc-upload .btn { width: 100%; justify-content: center; }
 }
+.ms-row.ms-new { border-style: dashed; border-left: 4px dashed #c9bfae; background: transparent; }

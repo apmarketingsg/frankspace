@@ -119,7 +119,6 @@
     const st = c.journey.stage;
     const late = c.milestones.filter((x) => milestoneStatus(x).kind === 'late').length;
     const stages = JOURNEY.filter((s) => s.n <= st + 1);
-    const cur = stageOf(st);
     const row = (x) => `
       <li class="ms-row ms-${milestoneStatus(x).kind}" data-ms="${x.id}">
         <label class="ms-desc">Description<input type="text" class="input" data-ms-field="title" maxlength="300" value="${esc(x.title)}"></label>
@@ -131,21 +130,21 @@
           <button type="button" class="link-btn" data-do="ms-del">Remove</button>
         </span>
       </li>`;
+    const blank = (s) => `
+      <li class="ms-row ms-new" data-ms-new-row="${s.id}">
+        <label class="ms-desc">New milestone<input type="text" class="input" data-ms-new="title" maxlength="300" placeholder="Describe the milestone"></label>
+        <label>Start date<input type="date" class="input" data-ms-new="start_on"></label>
+        <label>End date<input type="date" class="input" data-ms-new="end_on"></label>
+        <span class="ms-buttons"><button type="button" class="btn btn-small" data-do="ms-add">+ Add</button></span>
+      </li>`;
     return `
       <details class="admin-timeline" data-timeline ${openTimelines.has(c.id) ? 'open' : ''}>
-        <summary><h3>Timeline</h3><span class="muted">${c.milestones.length ? `${c.milestones.filter((x) => x.done_on).length} of ${c.milestones.length} done${late ? ` · <strong class="ms-late-text">${late} behind plan</strong>` : ''}` : 'No milestones yet'}</span></summary>
+        <summary><h3>Timeline</h3>${late ? `<span class="muted"><strong class="ms-late-text">${late} behind plan</strong></span>` : ''}</summary>
         ${stages.map((s) => {
           const list = sortMilestones(c.milestones.filter((x) => x.stage === s.id));
-          return list.length ? `<div class="ms-stage"><h4>${esc(s.name)}</h4><ul class="ms-list">${list.map(row).join('')}</ul></div>` : '';
+          return `<div class="ms-stage"><h4>${esc(s.name)}</h4><ul class="ms-list">${list.map(row).join('')}${blank(s)}</ul></div>`;
         }).join('')}
-        <div class="ms-add">
-          <label>Stage<select class="input" data-ms-new="stage">${stages.map((s) => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
-          <label class="ms-desc">Description<input type="text" class="input" data-ms-new="title" maxlength="300" placeholder="e.g. Submit HDB renovation permit application"></label>
-          <label>Start date<input type="date" class="input" data-ms-new="start_on"></label>
-          <label>End date<input type="date" class="input" data-ms-new="end_on"></label>
-          <button type="button" class="btn btn-small" data-do="ms-add">Add milestone</button>
-        </div>
-        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Take the dates from the schedule they signed.</p>
+        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Fill in the blank row and press Add; a new blank row appears for the next one.</p>
       </details>`;
   }
 
@@ -167,8 +166,9 @@
   async function milestoneAction(c, el, b) {
     const stamp = { updated_at: new Date().toISOString(), updated_by: Auth.user.id };
     if (b.dataset.do === 'ms-add') {
-      const v = (f) => el.querySelector(`[data-ms-new="${f}"]`).value.trim() || null;
-      const stage = v('stage');
+      const box = b.closest('[data-ms-new-row]');
+      const v = (f) => box.querySelector(`[data-ms-new="${f}"]`).value.trim() || null;
+      const stage = box.dataset.msNewRow;
       const title = v('title');
       if (!title) return rowStatus(el, 'Write a description for the milestone first.', 'warn');
       if (badRange(v('start_on'), v('end_on'))) return rowStatus(el, 'The end date cannot be before the start date.', 'warn');
