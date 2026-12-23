@@ -469,9 +469,8 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 
 /* Phones: keep every control reachable and nothing wider than the screen */
 @media (max-width: 640px) {
-  .planner-header-actions { gap: 0.9rem; }
-  .planner-header-actions > .btn { display: none; } /* the logo already goes back to the site */
-  .planner-header-actions .link-btn { font-size: 0.9rem; white-space: nowrap; }
+  .planner-header-actions > .auth-area, .planner-header-actions > #reset, .planner-header-actions > .btn { display: none !important; }
+  .account-menu { display: block; }
   .logo { font-size: 1.3rem; }
   .planner-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; }
   .planner-actions .nav-note { grid-column: 1 / -1; grid-row: 1; margin: 0; }
@@ -496,3 +495,28 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
   .tl-when { overflow-wrap: anywhere; }
 }
 @media (max-width: 380px) { .planner-actions .nav-to { display: none; } }
+
+/* Account menu (phones only; desktop shows the same options in the header) */
+.account-menu { display: none; position: relative; }
+.account-btn {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--navy); background: transparent; color: var(--navy); font: inherit; font-weight: 700; font-size: 1rem;
+}
+.account-btn svg { width: 20px; height: 20px; }
+.account-btn.signed-in { background: var(--navy); color: #fff; }
+.account-btn[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(226, 106, 76, 0.35); }
+.account-panel {
+  position: absolute; right: 0; top: calc(100% + 0.6rem); width: min(280px, calc(100vw - 2rem)); z-index: 60;
+  background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 0.4rem; display: grid;
+}
+.account-panel[hidden] { display: none; }
+.account-who { display: grid; gap: 0.15rem; padding: 0.7rem 0.8rem 0.8rem; border-bottom: 1px solid var(--line); margin-bottom: 0.3rem; }
+.account-who strong { color: var(--navy); overflow-wrap: anywhere; }
+.account-who small { color: var(--muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.account-panel button, .account-panel a {
+  display: block; width: 100%; text-align: left; padding: 0.75rem 0.8rem; border: 0; border-radius: 10px; background: transparent;
+  font: inherit; font-size: 0.95rem; color: var(--navy); text-decoration: none; cursor: pointer;
+}
+.account-panel button:hover, .account-panel a:hover { background: #f4f0e8; }
+.account-panel [data-menu="sign-out"] { color: #a6432b; }
+@media (max-width: 640px) { .account-menu { display: block; } }

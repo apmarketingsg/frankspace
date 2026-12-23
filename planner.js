@@ -1070,6 +1070,28 @@ function renderAuthArea() {
   document.getElementById('auth-area').innerHTML = u
     ? `<span class="auth-email" title="${esc(u.email || '')}">${esc((u.user_metadata || {}).full_name || u.email || 'Signed in')}</span><button type="button" class="link-btn" id="sign-out">Sign out</button>`
     : '<button type="button" class="link-btn" id="sign-in">Sign in</button>';
+  renderAccountMenu();
+}
+
+/* Phones: name, sign-in or sign-out, Start again and Back to site sit in one account menu */
+const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+function renderAccountMenu() {
+  const u = Auth.user;
+  const name = u ? ((u.user_metadata || {}).full_name || u.email || 'Signed in') : '';
+  const btn = document.getElementById('account-btn');
+  btn.innerHTML = u ? `<span>${esc(name.trim().charAt(0).toUpperCase())}</span>` : PERSON_ICON;
+  btn.classList.toggle('signed-in', !!u);
+  document.getElementById('account-panel').innerHTML = `
+    ${u ? `<div class="account-who"><strong>${esc(name)}</strong>${u.email && u.email !== name ? `<small>${esc(u.email)}</small>` : ''}</div>`
+      : '<div class="account-who"><strong>Not signed in</strong><small>Sign in to see your saved quote and stages.</small></div>'}
+    ${u ? '' : '<button type="button" data-menu="sign-in">Sign in</button>'}
+    ${isLocked() ? '' : '<button type="button" data-menu="reset">Start again</button>'}
+    <a href="index.html">Back to site</a>
+    ${u ? '<button type="button" data-menu="sign-out">Sign out</button>' : ''}`;
+}
+function setAccountMenu(open) {
+  document.getElementById('account-panel').hidden = !open;
+  document.getElementById('account-btn').setAttribute('aria-expanded', String(open));
 }
 
 // Save the quote to the client's account so the team can follow up. Debounced.
@@ -1108,7 +1130,7 @@ function render() {
   ][s]();
   renderSteps();
   const curStep = document.querySelector('#steps li.current');
-  if (curStep) curStep.parentElement.scrollLeft = curStep.offsetLeft - curStep.parentElement.offsetLeft - 8;
+  if (curStep) { const ol = curStep.parentElement; ol.scrollLeft += curStep.getBoundingClientRect().left - ol.getBoundingClientRect().left; }
   renderSummary();
   renderPlanRef();
   renderAuthArea();
@@ -1490,6 +1512,21 @@ document.getElementById('reset').addEventListener('click', () => {
   planFile = null; planPreviewUrl = null; setStatus('');
   state = blank(); save(); render();
 });
+
+document.getElementById('account-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setAccountMenu(document.getElementById('account-panel').hidden);
+});
+document.getElementById('account-panel').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-menu]');
+  if (!act) return;
+  setAccountMenu(false);
+  if (act.dataset.menu === 'sign-in') Auth.open('header', 'signin');
+  if (act.dataset.menu === 'sign-out') Auth.signOut();
+  if (act.dataset.menu === 'reset') document.getElementById('reset').click();
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#account-menu')) setAccountMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setAccountMenu(false); });
 
 document.getElementById('auth-area').addEventListener('click', (e) => {
   if (e.target.id === 'sign-in') Auth.open('header', 'signin');

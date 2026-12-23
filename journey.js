@@ -35,7 +35,7 @@
     }).join('')}</ol>
     <p class="journey-hint" id="journey-hint" role="status" hidden></p>`;
     const cur = nav.querySelector('li.current');
-    if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 8;
+    if (cur) { const ol = cur.parentElement; ol.scrollLeft += cur.getBoundingClientRect().left - ol.getBoundingClientRect().left - 6; }
   }
 
   function renderStage(s) {
