@@ -520,3 +520,18 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .account-panel button:hover, .account-panel a:hover { background: #f4f0e8; }
 .account-panel [data-menu="sign-out"] { color: #a6432b; }
 @media (max-width: 640px) { .account-menu { display: block; } }
+
+/* Quote breakdown folds away so the total and next steps stay in view */
+.quote-more { border-top: 1px solid var(--line); margin-top: 0.4rem; }
+.quote-more > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 0.6rem; padding: 0.9rem 0; font-weight: 600; color: var(--coral); }
+.quote-more > summary::-webkit-details-marker { display: none; }
+.quote-more > summary::before { content: '\25B8'; transition: transform 0.15s; }
+.quote-more[open] > summary::before { transform: rotate(90deg); }
+.quote-more > summary small { color: var(--muted); font-weight: 400; }
+.quote-more .quote-more-hide, .quote-more[open] .quote-more-show { display: none; }
+.quote-more[open] .quote-more-hide { display: inline; }
+@media print { .quote-more > summary { display: none; } }
+/* Planner timeline sits above the planner steps' content */
+#planner-timeline:empty { display: none; }
+#planner-timeline .stage-timeline { margin-bottom: 1.4rem; }
+.tl-empty { margin: 0.4rem 0 0; }

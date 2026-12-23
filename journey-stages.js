@@ -102,6 +102,7 @@ const todayISO = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in 
 const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function milestoneDates(m) {
   if (m.start_on && m.end_on && m.start_on !== m.end_on) return `${fmtDay(m.start_on)} to ${fmtDay(m.end_on)}`;
+  if (m.start_on && !m.end_on) return `From ${fmtDay(m.start_on)}`;
   if (m.start_on || m.end_on) return fmtDay(m.end_on || m.start_on);
   return 'Dates to be confirmed';
 }
@@ -110,6 +111,7 @@ function milestoneStatus(m) {
   const end = m.end_on || m.start_on;
   if (m.done_on) return { kind: 'done', label: `Done ${fmtDay(m.done_on)}` };
   if (!end) return { kind: 'tbc', label: 'Dates to be confirmed' };
+  if (!m.end_on) return m.start_on <= today ? { kind: 'now', label: 'In progress' } : { kind: 'due', label: 'Planned' }; // open-ended
   if (end < today) return { kind: 'late', label: 'Behind plan' };
   if ((m.start_on || end) <= today) return { kind: 'now', label: 'In progress' };
   return { kind: 'due', label: 'Planned' };

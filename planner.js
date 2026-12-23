@@ -839,6 +839,7 @@ const homeLabel = () => {
 };
 const contactSet = (v) => v && !/^\[.*\]$/.test(v);
 
+let quoteOpen = false; // the full quote breakdown starts folded; remember if the client opens it
 function quoteStep() {
   if (!state.quoteRef) { state.quoteRef = makeRef(); save(); }
   const rooms = withHome().filter((r) => selectedItems(r).length);
@@ -858,6 +859,12 @@ function quoteStep() {
       <div><dt>Current finishes</dt><dd>${esc(FINISHES[state.finish]?.label || '')}</dd></div>
       ${b ? `<div><dt>Your budget</dt><dd>${money(b)}</dd></div>` : ''}
     </dl>
+    <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
+    ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
+    ${anyPending() ? `<p class="quote-excl">${PENDING_NOTE}</p>` : ''}
+    <p class="quote-excl">Excludes permit and approval charges (${authority()} or other authorities).</p>
+    <details class="quote-more" id="quote-more" ${quoteOpen ? 'open' : ''}>
+      <summary><span class="quote-more-show">See the full breakdown</span><span class="quote-more-hide">Hide the breakdown</span> <small>${rooms.length} ${rooms.length === 1 ? 'area' : 'areas'}, ${rooms.reduce((n, r) => n + selectedItems(r).length, 0)} items</small></summary>
     ${rooms.map((r) => `
       <section class="quote-room">
         <div class="quote-room-head"><h3>${esc(r.name)}</h3><strong>${roomMoney(r)}</strong></div>
@@ -870,14 +877,11 @@ function quoteStep() {
       </section>`).join('')}
     ${site.length ? `<p class="notice">Priced after our site visit: ${site.map((r) => esc(r.name)).join(', ')}.</p>` : ''}
     ${state.planThumb ? `<section class="quote-plan"><h3>Floor plan reference</h3><img src="${state.planThumb}" alt="Floor plan"></section>` : ''}
-    <div class="quote-total"><span>Total estimate</span><strong>${money(total)}</strong></div>
-    ${anyPending() ? `<p class="quote-excl">${PENDING_NOTE}</p>` : ''}
-    <p class="quote-excl">Excludes permit and approval charges (${authority()} or other authorities).</p>
-    ${b ? `<p class="muted quote-budget">${total > b ? `${money(total - b)} over your budget.` : `${money(b - total)} within your budget.`}</p>` : ''}
     <h3>Not included</h3>
     <ul class="subscopes">${exclusions().map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <p class="quote-small">This is a preliminary estimate, not a binding quotation. Final prices depend on a site visit, measurements, agreed specifications and ${authority()} requirements. Nothing will be added to your final bill without your written approval.</p>
     ${contactSet(CONTACT.phone) || contactSet(CONTACT.email) ? `<p class="quote-small">Frank Space${contactSet(CONTACT.phone) ? ' · ' + esc(CONTACT.phone) : ''}${contactSet(CONTACT.email) ? ' · ' + esc(CONTACT.email) : ''}</p>` : ''}
+    </details>
   </article>
 
   <section class="panel no-print">
@@ -966,6 +970,7 @@ async function submitQuote(btn) {
     if (!res.ok) throw new Error(out.error || `status ${res.status}`);
     state.submitted = submitKey();
     state.locked = { ref: state.quoteRef, at: new Date().toISOString() };
+    window.dispatchEvent(new Event('quote-submitted')); // the timeline picks up the discussion milestone
     state.lockedPrices = priceBook;
     save();
     saveQuoteSoon(true); // store the plan exactly as submitted, the basis it is now locked to
@@ -1502,6 +1507,7 @@ document.getElementById('steps').addEventListener('click', (e) => {
   if (b && !b.disabled) goTo(Number(b.dataset.step));
 });
 
+document.addEventListener('toggle', (e) => { if (e.target.id === 'quote-more') quoteOpen = e.target.open; }, true);
 // Open every "What is included" section so the printed quote is complete.
 window.addEventListener('beforeprint', () => document.querySelectorAll('#quote details').forEach((d) => { d.open = true; }));
 

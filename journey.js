@@ -50,8 +50,8 @@
       </div>
       <div class="stage-layout">
         <div>
-          ${note ? `<section class="panel stage-note"><p class="eyebrow">Update from Frank Space</p><p>${escH(note).replace(/\n/g, '<br>')}</p></section>` : ''}
           ${timeline}
+          ${note ? `<section class="panel stage-note"><p class="eyebrow">Update from Frank Space</p><p>${escH(note).replace(/\n/g, '<br>')}</p></section>` : ''}
           <section class="panel"><h2>What happens</h2><ol class="stage-steps">${s.steps.map((t) => `<li>${escH(t)}</li>`).join('')}</ol></section>
         </div>
         <section class="panel stage-you"><h2>What we need from you</h2><ul class="subscopes">${s.you.map((t) => `<li>${escH(t)}</li>`).join('')}</ul>
@@ -62,7 +62,8 @@
 
   function timelineHtml(stageId, compact = false) {
     const list = sortMilestones(milestones.filter((m) => m.stage === stageId));
-    if (!list.length) return '';
+    if (!list.length) return compact ? '' : `<section class="panel stage-timeline"><div class="timeline-head"><h2>Timeline</h2></div>
+      <p class="muted tl-empty">Your project manager will add the dated milestones for this stage here as they are agreed.</p></section>`;
     const done = list.filter((m) => m.done_on).length;
     const updated = list.map((m) => m.updated_at).sort().pop();
     return `<section class="panel stage-timeline ${compact ? 'compact' : ''}">
@@ -79,13 +80,10 @@
     </section>`;
   }
 
-  // Stage 1 milestones (consultation, site survey and so on) sit beside the planner.
+  // Stage 1 milestones (quote discussion, site survey and so on) are the first card in the planner.
   function renderPlannerTimeline() {
-    const aside = document.querySelector('.planner-summary');
-    if (!aside) return;
-    let box = document.getElementById('planner-timeline');
-    if (!box) { box = document.createElement('div'); box.id = 'planner-timeline'; aside.appendChild(box); }
-    box.innerHTML = timelineHtml('planner', true);
+    const box = document.getElementById('planner-timeline');
+    if (box) box.innerHTML = timelineHtml('planner', true);
   }
 
   function docCard(d) {
@@ -186,5 +184,6 @@
   Auth.onChange(onSession);
   Auth.ready.then(onSession);
   window.addEventListener('focus', () => { if (Auth.user) load(); });
+  window.addEventListener('quote-submitted', () => setTimeout(() => { if (Auth.user) load(); }, 800));
   renderNav();
 })();
