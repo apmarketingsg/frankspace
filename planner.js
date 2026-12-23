@@ -1091,7 +1091,7 @@ function renderAuthArea() {
   renderAccountMenu();
 }
 
-/* Phones: name, sign-in or sign-out, Start again and Back to site sit in one account menu */
+/* Account menu: name, sign-in or sign-out, Start again and the site links (on phones) */
 const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function renderAccountMenu() {
   const u = Auth.user;
