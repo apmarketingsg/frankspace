@@ -16,14 +16,20 @@
   <header class="site-header">
     <nav class="nav container" aria-label="Main">
       <a href="index.html" class="logo">Frank<span>Space</span></a>
+      <div class="nav-right">
+        <ul class="nav-links" id="nav-links">
+          <li><a href="index.html#proposition">Our proposition</a></li>
+          <li><a href="index.html#journey">Your journey</a></li>
+          <li><a href="index.html#contact">Contact</a></li>
+        </ul>
       <div class="planner-header-actions">
-        <span class="auth-area" id="auth-area"></span>
-        <button type="button" class="link-btn" id="reset">Start again</button>
-        <a href="index.html" class="btn btn-small btn-ghost">Back to site</a>
+        <span class="auth-area" id="auth-area" hidden></span>
+        <button type="button" class="link-btn" id="reset" hidden>Start again</button>
         <div class="account-menu" id="account-menu">
           <button type="button" class="account-btn" id="account-btn" aria-expanded="false" aria-controls="account-panel" aria-label="Account and options"></button>
           <div class="account-panel" id="account-panel" hidden></div>
         </div>
+      </div>
       </div>
     </nav>
   </header>

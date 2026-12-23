@@ -64,3 +64,20 @@ const revealObserver = new IntersectionObserver(
   { threshold: 0.12 }
 );
 revealTargets.forEach((el) => revealObserver.observe(el));
+
+// Header account button: shows who is signed in, read from the saved session so this
+// page does not need the full sign-in library. The planner checks the session properly.
+(function accountLink() {
+  const a = document.getElementById('account-link');
+  if (!a) return;
+  let user = null;
+  try { user = (JSON.parse(localStorage.getItem('sb-mgvqilvqitpocxmhnhzl-auth-token') || 'null') || {}).user || null; } catch { user = null; }
+  if (!user) return;
+  const name = ((user.user_metadata || {}).full_name || user.email || '').trim();
+  const avatar = a.querySelector('.account-avatar');
+  avatar.textContent = (name.charAt(0) || '?').toUpperCase();
+  a.classList.add('signed-in');
+  a.querySelector('.account-label').textContent = 'My renovation';
+  a.href = 'planner.html';
+  a.title = name;
+})();

@@ -222,3 +222,21 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
 .cta-band p:not(.eyebrow) { margin: 0; color: var(--muted); max-width: 56ch; }
 .cta-band .btn { flex-shrink: 0; }
 @media (max-width: 720px) { .cta-band .btn { width: 100%; justify-content: center; } }
+
+/* Header right side and account button, shared by the site and the planner */
+.nav-right { display: flex; align-items: center; gap: 1.8rem; }
+.account-btn {
+  display: inline-flex; align-items: center; gap: 0.5rem; height: 40px; padding: 0 0.95rem 0 0.3rem; border-radius: 999px;
+  border: 1.5px solid var(--navy); background: transparent; color: var(--navy); font-weight: 600; font-size: 0.92rem;
+  text-decoration: none; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s;
+}
+.account-btn:hover { background: var(--navy); color: #fff; }
+.account-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-weight: 700; font-size: 0.95rem; }
+.account-avatar svg { width: 19px; height: 19px; }
+.account-btn.signed-in .account-avatar { background: var(--navy); color: #fff; }
+.account-btn.signed-in:hover .account-avatar { background: #fff; color: var(--navy); }
+@media (max-width: 720px) {
+  .nav-right { gap: 0.6rem; }
+  .account-btn { padding: 0 0.3rem; width: 40px; justify-content: center; }
+  .account-label { display: none; }
+}

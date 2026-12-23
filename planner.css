@@ -469,9 +469,6 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 
 /* Phones: keep every control reachable and nothing wider than the screen */
 @media (max-width: 640px) {
-  .planner-header-actions > .auth-area, .planner-header-actions > #reset, .planner-header-actions > .btn { display: none !important; }
-  .account-menu { display: block; }
-  .logo { font-size: 1.3rem; }
   .planner-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; }
   .planner-actions .nav-note { grid-column: 1 / -1; grid-row: 1; margin: 0; }
   .planner-actions .nav-note:empty { display: none; }
@@ -496,14 +493,9 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 }
 @media (max-width: 380px) { .planner-actions .nav-to { display: none; } }
 
-/* Account menu (phones only; desktop shows the same options in the header) */
-.account-menu { display: none; position: relative; }
-.account-btn {
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
-  border: 1.5px solid var(--navy); background: transparent; color: var(--navy); font: inherit; font-weight: 700; font-size: 1rem;
-}
-.account-btn svg { width: 20px; height: 20px; }
-.account-btn.signed-in { background: var(--navy); color: #fff; }
+/* Account menu: the panel under the header's account button */
+.account-menu { position: relative; }
+button.account-btn { font-family: inherit; }
 .account-btn[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(226, 106, 76, 0.35); }
 .account-panel {
   position: absolute; right: 0; top: calc(100% + 0.6rem); width: min(280px, calc(100vw - 2rem)); z-index: 60;
@@ -519,7 +511,13 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 }
 .account-panel button:hover, .account-panel a:hover { background: #f4f0e8; }
 .account-panel [data-menu="sign-out"] { color: #a6432b; }
-@media (max-width: 640px) { .account-menu { display: block; } }
+.menu-site { display: none; border-bottom: 1px solid var(--line); margin-bottom: 0.3rem; padding-bottom: 0.3rem; }
+.planner-header-actions > [hidden] { display: none !important; }
+/* Phones: the site links move into the account panel */
+@media (max-width: 720px) {
+  .planner-page .nav-links { display: none !important; }
+  .menu-site { display: block; }
+}
 
 /* Quote breakdown folds away so the total and next steps stay in view */
 .quote-more { border-top: 1px solid var(--line); margin-top: 0.4rem; }

@@ -1097,14 +1097,18 @@ function renderAccountMenu() {
   const u = Auth.user;
   const name = u ? ((u.user_metadata || {}).full_name || u.email || 'Signed in') : '';
   const btn = document.getElementById('account-btn');
-  btn.innerHTML = u ? `<span>${esc(name.trim().charAt(0).toUpperCase())}</span>` : PERSON_ICON;
+  const first = name.trim().split(/[\s@]/)[0];
+  btn.innerHTML = u
+    ? `<span class="account-avatar">${esc(name.trim().charAt(0).toUpperCase())}</span><span class="account-label">${esc(first)}</span>`
+    : `<span class="account-avatar">${PERSON_ICON}</span><span class="account-label">Sign in</span>`;
   btn.classList.toggle('signed-in', !!u);
   document.getElementById('account-panel').innerHTML = `
     ${u ? `<div class="account-who"><strong>${esc(name)}</strong>${u.email && u.email !== name ? `<small>${esc(u.email)}</small>` : ''}</div>`
       : '<div class="account-who"><strong>Not signed in</strong><small>Sign in to see your saved quote and stages.</small></div>'}
     ${u ? '' : '<button type="button" data-menu="sign-in">Sign in</button>'}
     ${isLocked() ? '' : '<button type="button" data-menu="reset">Start again</button>'}
-    <a href="index.html">Back to site</a>
+    <span class="menu-site"><a href="index.html#proposition">Our proposition</a><a href="index.html#journey">Your journey</a><a href="index.html#contact">Contact</a></span>
+    <a href="index.html">Frank Space home</a>
     ${u ? '<button type="button" data-menu="sign-out">Sign out</button>' : ''}`;
 }
 function setAccountMenu(open) {
@@ -1153,7 +1157,7 @@ function render() {
   renderSummary();
   renderPlanRef();
   renderAuthArea();
-  document.getElementById('reset').hidden = isLocked();
+  // Start again lives in the account menu; the hidden button keeps its click handler.
   refreshPrices();
   const warn = document.getElementById('price-warning');
   if (warn) warn.hidden = !pricesFailed;
@@ -1564,3 +1568,10 @@ Auth.onChange(() => {
 Auth.ready.then(syncLock);
 
 render();
+
+// "Sign in" on the main site links here with #signin.
+Auth.ready.then(() => {
+  if (location.hash !== '#signin') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!Auth.user) Auth.open('header', 'signin');
+});
