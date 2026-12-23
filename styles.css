@@ -213,3 +213,12 @@ h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color
   .stage-num { font-size: 2rem; min-width: 2.4rem; }
 }
 .stage-grid a { color: var(--coral); font-weight: 500; }
+
+/* Hero hook and call-to-action bands */
+.hero-hook { margin: 1rem 0 0; max-width: 60ch; padding-left: 1rem; border-left: 3px solid var(--coral); color: var(--navy); font-size: 1.02rem; line-height: 1.6; }
+.cta-band { padding: clamp(2.5rem, 5vw, 3.5rem) 0; background: #fff; border-top: 1px solid rgba(0,0,0,0.06); border-bottom: 1px solid rgba(0,0,0,0.06); }
+.cta-band-inner { display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-wrap: wrap; }
+.cta-band h2 { margin: 0 0 0.4rem; font-size: clamp(1.5rem, 3vw, 2rem); }
+.cta-band p:not(.eyebrow) { margin: 0; color: var(--muted); max-width: 56ch; }
+.cta-band .btn { flex-shrink: 0; }
+@media (max-width: 720px) { .cta-band .btn { width: 100%; justify-content: center; } }
