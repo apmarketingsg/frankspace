@@ -28,14 +28,44 @@ const CQ = (() => {
     return out;
   }
 
-  const standardNotes = (excluded = [], authority = 'HDB or your condo management (MCST)') => [
-    'Not included:',
-    ...excluded.map((x) => `- ${x}`),
-    `- Permit and approval charges (${authority} or other authorities)`,
-    '',
+  const standardNotes = () => [
     'Payment terms: as set out in the contract.',
     'Any change to the works or prices after signing is agreed in writing before it is carried out.',
   ].join('\n');
+
+  // What the quotation does not cover, one point per line. The planner's own list already
+  // names permit charges; older quotes only had that line.
+  const standardExcluded = (excluded = [], authority = 'HDB or your condo management (MCST)') => {
+    const list = [...excluded];
+    if (!list.some((x) => /permit/i.test(x))) list.push(`Permit and approval charges (${authority} or other authorities)`);
+    return list.join('\n');
+  };
+
+  const bullets = (text) => String(text || '').split('\n').map((s) => s.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean);
+
+  // Drafts made before "Not included" had its own box kept it at the top of the notes.
+  function splitNotes(q) {
+    if (q.excluded != null || !/^Not included:/.test(String(q.notes || ''))) return q;
+    const [head, ...rest] = String(q.notes).split(/\n\s*\n/);
+    return { ...q, excluded: bullets(head.replace(/^Not included:/, '')).join('\n'), notes: rest.join('\n\n') };
+  }
+
+  // Same item in the planner quote: by area and wording, ignoring punctuation.
+  const key = (area, item) => `${area}|${item}`.toLowerCase().replace(/[^a-z0-9|.]+/g, '');
+
+  // Fill in empty "what is included" boxes from the planner quote's job scope.
+  function fillScope(lines, data) {
+    const pool = ((data && data.lines) || []).map((l) => ({ k: key(l.area, l.item), scope: (l.scope || []).join('\n'), used: false }));
+    let filled = 0;
+    const out = lines.map((l) => {
+      if (String(l.scope || '').trim()) return l;
+      const hit = pool.find((p) => !p.used && p.k === key(l.area, l.item));
+      if (!hit || !hit.scope) return l;
+      hit.used = true; filled += 1;
+      return { ...l, scope: hit.scope };
+    });
+    return { lines: out, filled };
+  }
 
   // Start a confirmed quote from what the client submitted in the planner.
   // Newer quotes carry structured lines (quote_data); older ones only have the quote text.
@@ -45,7 +75,8 @@ const CQ = (() => {
       return {
         home: d.home || row.property || '',
         lines: d.lines.map((l) => ({ area: l.area, item: l.item, scope: (l.scope || []).join('\n'), amount: l.amount == null ? '' : l.amount })),
-        notes: standardNotes(d.excluded || [], d.authority),
+        excluded: standardExcluded(d.excluded || [], d.authority),
+        notes: standardNotes(),
       };
     }
     const lines = [];
@@ -56,11 +87,13 @@ const CQ = (() => {
       const item = t.match(/^- (.+): (S\$[\d,]+|At site visit|S\$\.\.\.)$/);
       if (item) lines.push({ area, item: item[1], scope: '', amount: /^S\$[\d,]+$/.test(item[2]) ? Number(item[2].replace(/[^\d]/g, '')) : '' });
     });
-    return { home: (row && row.property) || '', lines, notes: standardNotes() };
+    return { home: (row && row.property) || '', lines, excluded: standardExcluded(), notes: standardNotes() };
   }
 
   // The printable quotation, used by quote.html and the editor preview.
   function documentHtml(q, client = {}) {
+    q = splitNotes(q);
+    const excl = bullets(q.excluded);
     const groups = areas(q.lines);
     const disc = num(q.discount) || 0;
     const left = unpriced(q.lines);
@@ -72,7 +105,7 @@ const CQ = (() => {
       </header>
       <dl class="quote-facts">
         <div><dt>Prepared for</dt><dd>${esc(client.full_name || '')}${client.phone ? `<br><span class="muted">${esc(client.phone)}</span>` : ''}${client.email ? `<br><span class="muted">${esc(client.email)}</span>` : ''}</dd></div>
-        ${q.home ? `<div><dt>Home</dt><dd>${esc(q.home)}</dd></div>` : ''}
+        ${q.home || q.address ? `<div><dt>Home</dt><dd>${esc(q.home || '')}${q.address ? `<br><span class="muted">${esc(q.address).replace(/\n/g, '<br>')}</span>` : ''}</dd></div>` : ''}
         ${q.source_ref ? `<div><dt>Based on planner estimate</dt><dd>${esc(q.source_ref)}</dd></div>` : ''}
       </dl>
       ${groups.map((g) => `
@@ -81,7 +114,7 @@ const CQ = (() => {
           ${g.lines.map((l) => `
             <div class="quote-item">
               <div class="quote-line"><span>${esc(l.item || '')}</span><span>${money(num(l.amount))}</span></div>
-              ${String(l.scope || '').trim() ? `<ul class="subscopes">${String(l.scope).split('\n').map((s) => s.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+              ${String(l.scope || '').trim() ? `<ul class="subscopes">${bullets(l.scope).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
             </div>`).join('')}
         </section>`).join('')}
       <div class="cq-sums">
@@ -89,6 +122,7 @@ const CQ = (() => {
       </div>
       <div class="quote-total"><span>Total</span><strong>${money(total(q))}</strong></div>
       ${left ? `<p class="quote-excl">${left} ${left === 1 ? 'item is' : 'items are'} marked "To be confirmed" and not in this total.</p>` : ''}
+      ${excl.length ? `<section class="cq-excl"><h3>Not included in this quotation</h3><ul class="subscopes">${excl.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
       ${String(q.notes || '').trim() ? `<div class="cq-notes">${esc(q.notes).replace(/\n/g, '<br>')}</div>` : ''}
       <div class="cq-sign">
         <div><p class="cq-sign-line"></p><p>Accepted by the client: signature, name and date</p></div>
@@ -98,5 +132,5 @@ const CQ = (() => {
     </article>`;
   }
 
-  return { esc, num, money, day, ref, subtotal, total, unpriced, areas, fromPlanner, standardNotes, documentHtml };
+  return { esc, num, money, day, ref, subtotal, total, unpriced, areas, fromPlanner, standardNotes, standardExcluded, splitNotes, fillScope, documentHtml };
 })();

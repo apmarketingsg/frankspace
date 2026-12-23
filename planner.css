@@ -556,3 +556,7 @@ details summary { cursor: pointer; color: var(--coral); font-weight: 600; font-s
 .cq-older { flex-basis: 100%; margin: 0.2rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .cq-older a { color: var(--navy); }
 @media (max-width: 640px) { .doc-feature .cq-older { grid-column: 1 / -1; } .doc-feature a.btn { grid-column: 1 / -1; justify-self: stretch; text-align: center; justify-content: center; } }
+
+/* Confirmed quote: what is not included */
+.cq-excl { margin-top: 1.4rem; }
+.cq-excl h3 { font-size: 1rem; margin-bottom: 0.4rem; }

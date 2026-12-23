@@ -139,3 +139,28 @@
   .cq-ed-actions .btn { flex: 1 1 40%; justify-content: center; padding: 0.6rem 0.7rem; font-size: 0.88rem; }
   .cq-ed-actions .btn-issue { flex-basis: 100%; }
 }
+
+/* Folding sections on a client card */
+.admin-client-fold > summary { cursor: pointer; list-style: none; position: relative; padding-right: 2.2rem; }
+.admin-client-fold > summary::-webkit-details-marker { display: none; }
+.admin-chevron { position: absolute; right: 0.2rem; top: 0.5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
+.admin-chevron::before { content: '\25BE'; color: var(--coral); transition: transform 0.15s; }
+.admin-client-fold:not([open]) .admin-chevron::before { transform: rotate(-90deg); }
+.admin-glance { margin: 0.2rem 0 0; font-size: 0.85rem; }
+.admin-client-fold[open] .admin-glance { display: none; }
+.admin-client-fold[open] > summary { margin-bottom: 0.8rem; }
+.admin-fold > summary { display: flex; align-items: baseline; gap: 1rem; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.admin-fold > summary::-webkit-details-marker { display: none; }
+.admin-fold > summary h3 { font-size: 1.1rem; margin: 0; }
+.admin-fold > summary h3::before { content: '\25B8'; display: inline-block; margin-right: 0.4rem; color: var(--coral); transition: transform 0.15s; }
+.admin-fold[open] > summary h3::before { transform: rotate(90deg); }
+.admin-fold[open] > summary { margin-bottom: 0.6rem; }
+.cq-older-list { margin-top: 0.6rem; }
+.cq-older-list > summary { font-size: 0.9rem; color: var(--navy); font-weight: 600; cursor: pointer; }
+.cq-home-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 0.8rem; }
+.cq-fill { margin: -0.2rem 0 0; }
+@media (max-width: 800px) { .cq-home-row { grid-template-columns: 1fr; } }
+.cq-older-list > summary { list-style: none; }
+.cq-older-list > summary::-webkit-details-marker { display: none; }
+.cq-older-list > summary::before { content: '\25B8'; display: inline-block; margin-right: 0.4rem; color: var(--coral); transition: transform 0.15s; }
+.cq-older-list[open] > summary::before { transform: rotate(90deg); }

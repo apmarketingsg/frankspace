@@ -922,8 +922,9 @@ function quoteData() {
   const lines = [];
   withHome().filter((r) => selectedItems(r).length).forEach((r) => {
     selectedItems(r).forEach((row) => {
-      const label = itemLabel(r, row).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-      lines.push({ area: r.name, item: label, scope: detailLines(r, row), amount: isPending(r, row) ? null : price(r, row) });
+      const x = item(r, row);
+      const detail = (isMeasured(row) ? ', ' + qtyText(r, row) : '') + (isChoice(row) ? ', ' + x.option : `${hasGrade(row) ? ', ' + gradeLabel(x.grade) : ''}${hasCond(row) ? ', ' + condLabel(row, x.condition).toLowerCase() : ''}`);
+      lines.push({ area: r.name, item: row[1] + detail, scope: detailLines(r, row), amount: isPending(r, row) ? null : price(r, row) });
     });
   });
   return { home: homeLabel(), lines, excluded: exclusions(), site: siteVisitRooms().map((r) => r.name), authority: authority() };

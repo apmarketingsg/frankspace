@@ -27,16 +27,20 @@ const AdminQuote = (() => {
             : `<a class="link-btn" href="quote.html?id=${q.id}" target="_blank" rel="noopener">View and print</a>${q === latest && !draft ? `<button type="button" class="link-btn" data-do="cq-revise" data-cq="${q.id}">New version from this</button>` : ''}`}
         </span>
       </li>`;
+    const current = c.cqs.filter((q) => q === draft || q === latest);
+    const older = c.cqs.filter((q) => !current.includes(q));
+    const summary = draft ? `${CQ.ref(draft)} draft` : latest ? `${CQ.ref(latest)} · ${signed ? 'signed copy uploaded' : 'awaiting signed copy'}` : 'None yet';
     return `
-      <div class="admin-cq">
-        <h3>Confirmed quote</h3>
-        ${c.cqs.length ? `<ul class="cq-list">${c.cqs.map(row).join('')}</ul>` : '<p class="panel-hint">None yet. Start one when you go through the planner estimate with the client.</p>'}
+      <details class="admin-cq admin-fold" data-fold="cq-${c.id}" ${AdminApp.isOpen(`cq-${c.id}`, true) ? 'open' : ''}>
+        <summary><h3>Confirmed quote</h3><span class="muted">${esc(summary)}</span></summary>
+        ${current.length ? `<ul class="cq-list">${current.map(row).join('')}</ul>` : '<p class="panel-hint">None yet. Start one when you go through the planner estimate with the client.</p>'}
+        ${older.length ? `<details class="cq-older-list admin-fold" data-fold="cqold-${c.id}" ${AdminApp.isOpen(`cqold-${c.id}`, false) ? 'open' : ''}><summary>Earlier versions (${older.length})</summary><ul class="cq-list">${older.map(row).join('')}</ul></details>` : ''}
         ${draft || latest ? '' : `<div class="cq-start">
           ${c.quote ? '<button type="button" class="btn btn-small" data-do="cq-new-planner">Start from planner quote</button>' : ''}
           <button type="button" class="${c.quote ? 'link-btn' : 'btn btn-small btn-ghost'}" data-do="cq-new-blank">Start a blank quote</button>
         </div>`}
         ${latest && !signed ? '<p class="muted doc-hint">Print the issued version for the client to sign, then upload the scan below as a Signed quote.</p>' : ''}
-      </div>`;
+      </details>`;
   }
 
   /* ---------- Creating versions ---------- */
@@ -49,9 +53,10 @@ const AdminQuote = (() => {
       if (error || !data) return AdminApp.rowStatus(el, `Could not load the planner quote${error ? ` (${error.message})` : ''}.`, 'warn');
       seed = { ...CQ.fromPlanner(data), source_ref: data.ref, discount: 0, discount_label: 'Discount' };
     } else if (from && from.id) {
-      seed = { home: from.home, lines: from.lines, notes: from.notes, source_ref: from.source_ref, discount: from.discount, discount_label: from.discount_label };
+      const f = CQ.splitNotes(from);
+      seed = { home: f.home, address: f.address, lines: f.lines, excluded: f.excluded, notes: f.notes, source_ref: f.source_ref, discount: f.discount, discount_label: f.discount_label };
     } else {
-      seed = { home: c.quote?.property || '', lines: [{ area: '', item: '', scope: '', amount: '' }], notes: CQ.standardNotes(), source_ref: c.submission?.ref || c.quote?.ref || null, discount: 0, discount_label: 'Discount' };
+      seed = { home: c.quote?.property || '', lines: [{ area: '', item: '', scope: '', amount: '' }], excluded: CQ.standardExcluded(), notes: CQ.standardNotes(), source_ref: c.submission?.ref || c.quote?.ref || null, discount: 0, discount_label: 'Discount' };
     }
     const row = { user_id: c.id, version, status: 'draft', ...seed, total: null, created_by: Auth.user.id, updated_by: Auth.user.id };
     row.total = CQ.total(row);
@@ -79,7 +84,7 @@ const AdminQuote = (() => {
 
   /* ---------- Editor ---------- */
   function open(c, q) {
-    ed = { c, q: JSON.parse(JSON.stringify(q)), dirty: false };
+    ed = { c, q: CQ.splitNotes(JSON.parse(JSON.stringify(q))), dirty: false };
     if (!Array.isArray(ed.q.lines)) ed.q.lines = [];
     draw();
     if (!dlg.open) dlg.showModal();
@@ -118,7 +123,11 @@ const AdminQuote = (() => {
           <p class="muted">${q.source_ref ? `Started from planner estimate ${esc(q.source_ref)}. ` : ''}Change items and prices with the client, then save. The client only sees it once you issue it.</p></div>
         <button type="button" class="icon-btn" data-ed="close" aria-label="Close">&times;</button>
       </div>
-      <label class="cq-home">Home<input class="input" data-q="home" value="${esc(q.home || '')}"></label>
+      <div class="cq-home-row">
+        <label>Home<input class="input" data-q="home" value="${esc(q.home || '')}"></label>
+        <label>Address<textarea class="input" rows="2" data-q="address" maxlength="300" placeholder="e.g. Blk 123 Tampines Street 45, #08-123, Singapore 520123">${esc(q.address || '')}</textarea></label>
+      </div>
+      ${q.source_ref && q.lines.some((l) => !String(l.scope || '').trim()) ? '<p class="cq-fill"><button type="button" class="link-btn" data-ed="fill">Fill in empty "what is included" boxes from the planner quote</button></p>' : ''}
       <div class="cq-lines">${q.lines.map(lineHtml).join('')}</div>
       <button type="button" class="btn btn-small btn-ghost" data-ed="add">+ Add line</button>
       <div class="cq-ed-bottom">
@@ -127,7 +136,8 @@ const AdminQuote = (() => {
             <label>Discount label<input class="input" data-q="discount_label" value="${esc(q.discount_label || 'Discount')}" maxlength="80"></label>
             <label>Discount (S$)<input class="input" type="number" min="0" step="1" data-q="discount" value="${esc(q.discount || '')}" placeholder="0"></label>
           </div>
-          <label>Notes and terms (shown on the quotation)<textarea class="input" rows="7" data-q="notes">${esc(q.notes || '')}</textarea></label>
+          <label>Not included (one point per line)<textarea class="input" rows="7" data-q="excluded">${esc(q.excluded || '')}</textarea></label>
+          <label>Notes and terms (shown on the quotation)<textarea class="input" rows="3" data-q="notes">${esc(q.notes || '')}</textarea></label>
         </div>
         <div class="cq-ed-totals" id="cq-totals">${totalsHtml()}</div>
       </div>
@@ -153,7 +163,8 @@ const AdminQuote = (() => {
     if (!lines.length) { say('Add at least one line before saving.', 'warn'); return null; }
     if (lines.some((l) => !l.item)) { say('Every line needs an item name.', 'warn'); return null; }
     const patch = {
-      home: String(q.home || '').trim() || null, lines, discount: num(q.discount) || 0,
+      home: String(q.home || '').trim() || null, address: String(q.address || '').trim() || null,
+      excluded: String(q.excluded || '').trim(), lines, discount: num(q.discount) || 0,
       discount_label: String(q.discount_label || '').trim() || 'Discount', notes: q.notes || null,
       updated_at: new Date().toISOString(), updated_by: Auth.user.id, ...extra,
     };
@@ -196,6 +207,18 @@ const AdminQuote = (() => {
     const i = b.closest('[data-i]') ? Number(b.closest('[data-i]').dataset.i) : -1;
     switch (b.dataset.ed) {
       case 'close': return close();
+      case 'fill': {
+        say('Loading the planner quote...');
+        const { data, error } = await Auth.db.from('quotes').select('quote_data').eq('user_id', ed.c.id).eq('ref', ed.q.source_ref).maybeSingle();
+        if (error || !data || !data.quote_data) return say('The planner quote has no job scope saved, so these boxes need filling in by hand.', 'warn');
+        const res = CQ.fillScope(ed.q.lines, data.quote_data);
+        ed.q.lines = res.lines;
+        if (!String(ed.q.excluded || '').trim()) ed.q.excluded = CQ.standardExcluded(data.quote_data.excluded || [], data.quote_data.authority);
+        if (res.filled) ed.dirty = true;
+        draw();
+        const left = ed.q.lines.filter((l) => !String(l.scope || '').trim()).length;
+        return say(res.filled ? `Filled ${res.filled} ${res.filled === 1 ? 'line' : 'lines'} from the planner.${left ? ` ${left} did not match a planner item; fill ${left === 1 ? 'it' : 'them'} in by hand.` : ''} Save to keep them.` : 'No lines matched the planner items. Fill them in by hand.', res.filled ? 'ok' : 'warn');
+      }
       case 'add': {
         const last = L[L.length - 1];
         L.push({ area: last ? last.area : '', item: '', scope: '', amount: '' });

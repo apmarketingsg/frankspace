@@ -74,13 +74,16 @@
     const signed = c.docs.find((x) => x.category === 'signed_quote');
     return `
     <article class="panel admin-client" data-client="${c.id}">
-      <div class="admin-client-head">
+     <details class="admin-client-fold" data-fold="card-${c.id}" ${isOpen(`card-${c.id}`, false) ? 'open' : ''}>
+      <summary class="admin-client-head">
         <div>
           <h2>${esc(c.full_name || 'No name')}</h2>
           <p class="admin-contact">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : 'No phone'} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>
+          <p class="admin-glance muted">${esc([ref, c.submission ? `submitted ${date(c.submission.created_at)}` : 'not submitted', c.cqs.find((q) => q.status === 'issued') ? `confirmed quote ${CQ.ref(c.cqs.find((q) => q.status === 'issued'))}` : ''].filter(Boolean).join(' · '))}</p>
         </div>
         <span class="admin-stage stage-${st}">Stage ${st}: ${esc(cur.name)}</span>
-      </div>
+        <span class="admin-chevron" aria-hidden="true"></span>
+      </summary>
       <dl class="admin-facts">
         <div><dt>Quote</dt><dd>${ref ? esc(ref) : 'None yet'}</dd></div>
         <div><dt>Home</dt><dd>${esc(c.submission?.property || c.quote?.property || '-')}</dd></div>
@@ -103,6 +106,7 @@
       ${typeof AdminQuote !== 'undefined' ? AdminQuote.block(c) : ''}
       ${timelineBlock(c)}
       ${docsBlock(c)}
+     </details>
       <p class="status" data-row-status hidden></p>
     </article>`;
   }
@@ -116,6 +120,9 @@
   }
 
   const openTimelines = new Set(); // client cards with the timeline expanded
+  // Folded sections (client card, confirmed quote, documents) keep their state across re-renders.
+  const folds = new Map();
+  const isOpen = (key, byDefault) => (folds.has(key) ? folds.get(key) : byDefault);
 
   function timelineBlock(c) {
     const st = c.journey.stage;
@@ -202,8 +209,8 @@
   function docsBlock(c) {
     const list = [...c.docs].sort((a, b) => DOC_TYPES.findIndex((t) => t.id === a.category) - DOC_TYPES.findIndex((t) => t.id === b.category));
     return `
-      <div class="admin-docs">
-        <h3>Documents for the client</h3>
+      <details class="admin-docs admin-fold" data-fold="docs-${c.id}" ${isOpen(`docs-${c.id}`, true) ? 'open' : ''}>
+        <summary><h3>Documents for the client</h3><span class="muted">${list.length ? `${list.length} ${list.length === 1 ? 'file' : 'files'}` : 'None yet'}</span></summary>
         ${list.length ? `<ul class="doc-list">${list.map((x) => `
           <li>
             <span class="doc-type">${esc(docTypeName(x.category))}</span>
@@ -218,7 +225,7 @@
           <button type="button" class="btn btn-small" data-do="upload">Upload</button>
         </div>
         <p class="muted doc-hint">PDF, JPG, PNG, WebP, HEIC or MP4, up to 50 MB each. Only this client and admins can open these files.</p>
-      </div>`;
+      </details>`;
   }
 
   function rowStatus(el, msg, kind) {
@@ -324,6 +331,7 @@
   });
 
   $('clients').addEventListener('toggle', (e) => {
+    if (e.target.matches('[data-fold]')) { folds.set(e.target.dataset.fold, e.target.open); return; }
     if (!e.target.matches('[data-timeline]')) return;
     const id = e.target.closest('[data-client]').dataset.client;
     if (e.target.open) openTimelines.add(id); else openTimelines.delete(id);
@@ -343,7 +351,7 @@
     if (error) { st.textContent = /rate|too many/i.test(error.message) ? 'Too many attempts. Please wait a minute.' : 'That email and password do not match.'; st.hidden = false; }
   });
 
-  window.AdminApp = { render: () => render(), rowStatus: (el, m, k) => rowStatus(el, m, k), find: (id) => clients.find((x) => x.id === id) };
+  window.AdminApp = { isOpen, render: () => render(), rowStatus: (el, m, k) => rowStatus(el, m, k), find: (id) => clients.find((x) => x.id === id) };
 
   // The session can be ready before this script runs, so start once it is, then on every change.
   let last;
