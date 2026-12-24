@@ -198,3 +198,10 @@
   .admin-views[hidden] { display: none; }
   .admin-views button { flex: 1; padding: 0.55rem 0.6rem; }
 }
+
+/* Milestones save by themselves; this shows Saving / Saved / a problem in the row. */
+.ms-saved { font-size: 0.82rem; font-weight: 600; min-width: 4.5rem; }
+.ms-saved.ok { color: #2f7a4b; }
+.ms-saved.ok:not(:empty)::before { content: "\2713  "; }
+.ms-saved.info { color: var(--muted); }
+.ms-saved.warn { color: #a6432b; }

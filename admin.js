@@ -149,8 +149,8 @@
         <label>End date<input type="date" class="input" data-ms-field="end_on" value="${esc(x.end_on || '')}"></label>
         <span class="ms-buttons">
           ${x.done_on ? `<span class="ms-done-text">Done ${fmtDay(x.done_on)}</span><button type="button" class="link-btn" data-do="ms-undo">Undo</button>` : '<button type="button" class="link-btn" data-do="ms-done">Done today</button>'}
-          <button type="button" class="btn btn-small btn-ghost" data-do="ms-save">Save</button>
           <button type="button" class="link-btn" data-do="ms-del">Remove</button>
+          <span class="ms-saved" aria-live="polite"></span>
         </span>
       </li>`;
     const blank = (s) => `
@@ -158,7 +158,7 @@
         <label class="ms-desc">New milestone<input type="text" class="input" data-ms-new="title" maxlength="300" placeholder="Describe the milestone"></label>
         <label>Start date<input type="date" class="input" data-ms-new="start_on"></label>
         <label>End date<input type="date" class="input" data-ms-new="end_on"></label>
-        <span class="ms-buttons"><button type="button" class="btn btn-small" data-do="ms-add">+ Add</button></span>
+        <span class="ms-buttons"><span class="ms-saved" aria-live="polite"></span></span>
       </li>`;
     return `
       <details class="admin-timeline" data-timeline ${openTimelines.has(c.id) ? 'open' : ''}>
@@ -167,7 +167,7 @@
           const list = sortMilestones(c.milestones.filter((x) => x.stage === s.id));
           return `<div class="ms-stage"><h4>${esc(s.name)}</h4><ul class="ms-list">${list.map(row).join('')}${blank(s)}</ul></div>`;
         }).join('')}
-        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Fill in the blank row and press Add; a new blank row appears for the next one.</p>
+        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Everything saves by itself when you leave a box. Type a description in the blank row to add a milestone; a new blank row appears for the next one.</p>
       </details>`;
   }
 
@@ -186,19 +186,73 @@
 
   const badRange = (start, end) => start && end && end < start;
 
+  /* Milestones save by themselves when a box is left (the change event), row by row, without
+     redrawing the page, so the cursor stays where the admin is typing. Saves for one row run in turn. */
+  const msQueue = new WeakMap();
+  function msFlag(li, text, kind = 'ok') {
+    const f = li.querySelector('.ms-saved');
+    if (!f) return;
+    f.textContent = text;
+    f.className = `ms-saved ${kind}`;
+    clearTimeout(f._t);
+    if (kind === 'ok') f._t = setTimeout(() => { f.textContent = ''; }, 2500);
+  }
+  function msAutoSave(c, li) {
+    const prev = msQueue.get(li) || Promise.resolve();
+    const next = prev.then(() => msSaveRow(c, li)).catch(() => {});
+    msQueue.set(li, next);
+  }
+  async function msSaveRow(c, li) {
+    const isNew = !li.dataset.ms;
+    const get = (f) => {
+      const box = li.querySelector(`[data-ms-field="${f}"], [data-ms-new="${f}"]`);
+      return box ? box.value.trim() || null : null;
+    };
+    const title = get('title');
+    const start = get('start_on');
+    const end = get('end_on');
+    if (!title) return msFlag(li, isNew ? 'Add a description to save' : 'The description cannot be empty', 'warn');
+    if (badRange(start, end)) return msFlag(li, 'End date is before start date', 'warn');
+    const stamp = { updated_at: new Date().toISOString(), updated_by: Auth.user.id };
+    msFlag(li, 'Saving...', 'info');
+    let res;
+    if (isNew) {
+      const stage = li.dataset.msNewRow;
+      const sort = Math.max(0, ...c.milestones.filter((x) => x.stage === stage).map((x) => x.sort)) + 1;
+      res = await Auth.db.from('milestones').insert({ user_id: c.id, stage, title, start_on: start, end_on: end, sort, ...stamp }).select().single();
+    } else {
+      res = await Auth.db.from('milestones').update({ title, start_on: start, end_on: end, ...stamp }).eq('id', li.dataset.ms).select().single();
+    }
+    if (res.error) return msFlag(li, /dates_check/.test(res.error.message) ? 'End date is before start date' : `Not saved (${res.error.message})`, 'warn');
+    const r = res.data;
+    const i = c.milestones.findIndex((x) => x.id === r.id);
+    if (i >= 0) c.milestones[i] = r; else c.milestones.push(r);
+    openTimelines.add(c.id);
+    if (isNew) {
+      // Turn the blank row into a saved milestone in place, and add a fresh blank row under it.
+      const stage = li.dataset.msNewRow;
+      delete li.dataset.msNewRow;
+      li.dataset.ms = r.id;
+      li.querySelectorAll('[data-ms-new]').forEach((inp) => { inp.dataset.msField = inp.dataset.msNew; delete inp.dataset.msNew; inp.placeholder = ''; });
+      const lab = li.querySelector('.ms-desc');
+      if (lab && lab.firstChild) lab.firstChild.textContent = 'Description';
+      li.querySelector('.ms-buttons').insertAdjacentHTML('afterbegin', '<button type="button" class="link-btn" data-do="ms-done">Done today</button> <button type="button" class="link-btn" data-do="ms-del">Remove</button> ');
+      li.insertAdjacentHTML('afterend', `
+      <li class="ms-row ms-new" data-ms-new-row="${esc(stage)}">
+        <label class="ms-desc">New milestone<input type="text" class="input" data-ms-new="title" maxlength="300" placeholder="Describe the milestone"></label>
+        <label>Start date<input type="date" class="input" data-ms-new="start_on"></label>
+        <label>End date<input type="date" class="input" data-ms-new="end_on"></label>
+        <span class="ms-buttons"><span class="ms-saved" aria-live="polite"></span></span>
+      </li>`);
+    }
+    li.className = `ms-row ms-${milestoneStatus(r).kind}`;
+    msFlag(li, isNew ? 'Added' : 'Saved');
+  }
+
   async function milestoneAction(c, el, b) {
     const stamp = { updated_at: new Date().toISOString(), updated_by: Auth.user.id };
-    if (b.dataset.do === 'ms-add') {
-      const box = b.closest('[data-ms-new-row]');
-      const v = (f) => box.querySelector(`[data-ms-new="${f}"]`).value.trim() || null;
-      const stage = box.dataset.msNewRow;
-      const title = v('title');
-      if (!title) return rowStatus(el, 'Write a description for the milestone first.', 'warn');
-      if (badRange(v('start_on'), v('end_on'))) return rowStatus(el, 'The end date cannot be before the start date.', 'warn');
-      const sort = Math.max(0, ...c.milestones.filter((x) => x.stage === stage).map((x) => x.sort)) + 1;
-      return msWrite(c, el, Auth.db.from('milestones').insert({ user_id: c.id, stage, title, start_on: v('start_on'), end_on: v('end_on'), sort, ...stamp }).select(), 'Milestone added.');
-    }
     const li = b.closest('[data-ms]');
+    if (msQueue.get(li)) await msQueue.get(li); // let a save that is under way finish first
     const ms = c.milestones.find((x) => x.id === li.dataset.ms);
     if (b.dataset.do === 'ms-del') {
       if (!confirm(`Remove "${ms.title}" from the timeline?`)) return;
@@ -213,11 +267,6 @@
       const done = b.dataset.do === 'ms-done' ? todayISO() : null;
       return msWrite(c, el, Auth.db.from('milestones').update({ done_on: done, ...stamp }).eq('id', ms.id).select(), done ? `"${ms.title}" marked done today.` : `"${ms.title}" is no longer marked done.`);
     }
-    const val = (f) => li.querySelector(`[data-ms-field="${f}"]`).value.trim() || null;
-    const patch = { title: val('title'), start_on: val('start_on'), end_on: val('end_on'), ...stamp };
-    if (!patch.title) return rowStatus(el, 'The description cannot be empty.', 'warn');
-    if (badRange(patch.start_on, patch.end_on)) return rowStatus(el, 'The end date cannot be before the start date.', 'warn');
-    return msWrite(c, el, Auth.db.from('milestones').update(patch).eq('id', ms.id).select(), 'Milestone saved.');
   }
 
   function docsBlock(c) {
@@ -344,6 +393,16 @@
     }
   });
 
+  $('clients').addEventListener('change', (e) => {
+    if (!e.target.matches('[data-ms-field], [data-ms-new]')) return;
+    const li = e.target.closest('.ms-row');
+    const c = clients.find((x) => x.id === e.target.closest('[data-client]').dataset.client);
+    if (li && c) msAutoSave(c, li);
+  });
+  // Enter in a milestone box saves it straight away.
+  $('clients').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('[data-ms-field], [data-ms-new]')) { e.preventDefault(); e.target.blur(); }
+  });
   $('clients').addEventListener('toggle', (e) => {
     if (e.target.matches('[data-fold]')) { folds.set(e.target.dataset.fold, e.target.open); return; }
     if (!e.target.matches('[data-timeline]')) return;
