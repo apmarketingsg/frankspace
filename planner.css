@@ -568,3 +568,9 @@ button.account-btn { font-family: inherit; }
 .btn.btn-read-plan.is-new { animation: read-pulse 1.8s ease-in-out infinite; }
 @keyframes read-pulse { 0%, 100% { box-shadow: 0 8px 22px rgba(226, 103, 74, 0.35), 0 0 0 0 rgba(226, 103, 74, 0.45); } 50% { box-shadow: 0 8px 22px rgba(226, 103, 74, 0.35), 0 0 0 9px rgba(226, 103, 74, 0); } }
 @media (prefers-reduced-motion: reduce) { .btn.btn-read-plan.is-new { animation: none; } }
+
+/* "Your renovation journey" above the stage bar, styled like the "Budget planner" eyebrow. */
+.stage-eyebrow { padding-top: 1.6rem; }
+.stage-eyebrow .eyebrow { margin-bottom: 0.7rem; }
+.stage-eyebrow + .stage-tabs { padding-top: 0; }
+@media (max-width: 720px) { .stage-eyebrow { padding-top: 1.1rem; } .stage-eyebrow .eyebrow { margin-bottom: 0.5rem; } }

@@ -149,6 +149,12 @@ const CATALOGUE = {
     ['shower', 'Shower fittings installation (labour only)', null, 'toggle', SHOWER],
     ['vanity', 'Custom vanity cabinet', null, 'grade', VANITY],
     ['tiles', 'Floor and wall finishes', null, 'measured', BATH_TILES, { measure: 'bathTiles', unit: 'sq ft', grade: true, condition: true }],
+    ['paint', 'Ceiling painting (anti-mould)', null, 'grade', [
+      'Protection of fittings and tiles',
+      'Cleaning of the ceiling; mould treatment and sealer coat (Premium)',
+      'Anti-mould ceiling paint on the bathroom ceiling or false ceiling',
+      'Touch-ups and clean-up',
+    ], { note: 'Bathroom walls are tiled, so only the ceiling is painted. Both grades use anti-mould paint made for damp rooms. Basic repaints a sound ceiling; Premium adds mould treatment and a sealer coat first, with a premium paint, for ceilings that already show mould or peeling.' }],
   ],
 };
 

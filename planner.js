@@ -426,7 +426,11 @@ function priceRequest() {
 // Ask the server for prices whenever what the client has chosen changes.
 function refreshPrices() {
   // A locked plan keeps the prices it was submitted at, even if the rate card changes later.
-  if (isLocked() && state.lockedPrices) { priceBook = state.lockedPrices; pricesFailed = false; return; }
+  if (isLocked() && state.lockedPrices) {
+    // Draw again once, now that the saved prices are in place (render() calls this after drawing).
+    if (priceBook !== state.lockedPrices) { priceBook = state.lockedPrices; pricesFailed = false; priceReqKey = ''; setTimeout(render, 0); }
+    return;
+  }
   const req = priceRequest();
   if (!Object.keys(req.items).length) return;
   const key = JSON.stringify(req);
