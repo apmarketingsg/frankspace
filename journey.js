@@ -186,10 +186,17 @@
       loadThumbs();
     }
     renderPlannerTimeline();
-    const want = location.hash.slice(1);
-    const s = byId(want || current);
+    const h = location.hash.slice(1);
+    const want = h && (h === DOCS_TAB.id || JOURNEY.some((x) => x.id === h)) ? byId(h) : null;
+    // On sign-in (or opening the page signed in) go to the stage the client is at now, unless the
+    // link names a stage. Later reloads (for example on returning to the tab) keep the current tab.
+    const latest = JOURNEY[Math.min(journey.stage, JOURNEY.length) - 1];
+    const landing = landed ? null : latest;
+    landed = true;
+    const s = want || landing || byId(current);
     show(open(s) ? s.id : 'planner', false);
   }
+  let landed = false;
 
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-stage-tab]');
@@ -199,7 +206,7 @@
   });
   // The session can be ready before this script runs, so load once it is, then on every change.
   let lastUser;
-  const onSession = () => { const id = Auth.user ? Auth.user.id : null; if (id !== lastUser) { lastUser = id; load(); } };
+  const onSession = () => { const id = Auth.user ? Auth.user.id : null; if (id !== lastUser) { lastUser = id; landed = false; load(); } };
   Auth.onChange(onSession);
   Auth.ready.then(onSession);
   window.addEventListener('focus', () => { if (Auth.user) load(); });

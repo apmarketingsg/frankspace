@@ -94,6 +94,8 @@ Client copy from Gmail (while there is no domain):
 
 ## Renovation stages and the admin page
 
+When a client signs in, or opens the planner already signed in, the page opens on the latest stage Frank Space has unlocked for them (Budget planner for a new client). A link to a stage, such as `planner.html#permits`, opens that stage instead, and returning to the browser tab keeps the stage they were reading.
+
 The planner page has five tabs: Budget planner, Permits & preparation, Construction & build, Inspection & handover, and Moving in. The budget planner is always open. Each later tab stays greyed out and locked until Frank Space approves it.
 
 To approve a stage, go to `/admin` and sign in with an admin account. It is the same email and password as a client account, but the account must be listed in the `admins` table in Supabase. Each client card shows their contact details, latest quote, submission date and current stage, with these actions:
