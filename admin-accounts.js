@@ -88,9 +88,14 @@ const AdminAccounts = (() => {
     const term = $('acc-search').value.trim().toLowerCase();
     const list = accounts.filter((a) => !term || [a.full_name, a.phone, a.email].some((v) => String(v || '').toLowerCase().includes(term)));
     const clients = accounts.filter((a) => !a.is_admin).length;
-    $('acc-list').innerHTML = (accounts.length ? `<p class="muted acc-count">${plural(clients, 'client account')}, ${plural(accounts.length - clients, 'admin')}.</p>` : '')
-      + (list.length ? list.map(row).join('') : (accounts.length ? '<p class="panel-hint">No accounts match.</p>' : ''));
+    const shown = list.slice(0, showing);
+    const more = list.length - shown.length;
+    $('acc-list').innerHTML = (accounts.length ? `<p class="muted acc-count">${plural(clients, 'client account')}, ${plural(accounts.length - clients, 'admin')}.${more ? ` Showing ${shown.length} of ${list.length}, newest first.` : ''}</p>` : '')
+      + (list.length ? shown.map(row).join('') : (accounts.length ? '<p class="panel-hint">No accounts match.</p>' : ''))
+      + (more ? `<button type="button" class="btn btn-ghost btn-small admin-more" data-acc-more>Show ${Math.min(PAGE, more)} more (${more} not shown)</button>` : '');
   }
+  const PAGE = 20;
+  let showing = PAGE;
 
   function rowStatus(el, msg, kind) {
     const st = el.querySelector('[data-acc-status]');
@@ -153,6 +158,7 @@ const AdminAccounts = (() => {
   }
 
   $('acc-list').addEventListener('click', (e) => {
+    if (e.target.closest('[data-acc-more]')) { showing += PAGE; render(); return; }
     const b = e.target.closest('[data-acc-do]');
     if (!b) return;
     const el = b.closest('[data-acc]');
@@ -167,7 +173,7 @@ const AdminAccounts = (() => {
   $('acc-list').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('.acc-editing input')) e.target.closest('[data-acc]').querySelector('[data-acc-do="save"]').click();
   });
-  $('acc-search').addEventListener('input', render);
+  $('acc-search').addEventListener('input', () => { showing = PAGE; render(); });
   $('acc-refresh').addEventListener('click', load);
   $('acc-del-go').addEventListener('click', doDelete);
   $('acc-del-cancel').addEventListener('click', () => { $('acc-delete').close(); deleting = null; });

@@ -75,8 +75,17 @@
     const term = $('search').value.trim().toLowerCase();
     const list = clients.filter((c) => (!$('only-submitted').checked || c.submission)
       && (!term || [c.full_name, c.phone, c.email, c.quote?.ref, c.submission?.ref].some((v) => String(v || '').toLowerCase().includes(term))));
-    $('clients').innerHTML = list.length ? list.map(card).join('') : '<p class="panel-hint">No clients match.</p>';
+    // Newest first, 20 at a time, so a long list of enquiries does not flood the page.
+    const shown = list.slice(0, showing);
+    const more = list.length - shown.length;
+    $('clients').innerHTML = list.length
+      ? `<div class="admin-list-bar"><span class="muted">${list.length === clients.length ? '' : `${list.length} of ${clients.length} clients match. `}Showing ${shown.length}${more ? ` of ${list.length}` : ''}, newest first.</span>${shown.length > 1 ? '<button type="button" class="link-btn" data-list="fold-all">Fold all</button>' : ''}</div>`
+        + shown.map(card).join('')
+        + (more ? `<button type="button" class="btn btn-ghost btn-small admin-more" data-list="more">Show ${Math.min(PAGE, more)} more (${more} not shown)</button>` : '')
+      : '<p class="panel-hint">No clients match.</p>';
   }
+  const PAGE = 20;
+  let showing = PAGE;
 
   function card(c) {
     const st = c.journey.stage;
@@ -409,8 +418,17 @@
     const id = e.target.closest('[data-client]').dataset.client;
     if (e.target.open) openTimelines.add(id); else openTimelines.delete(id);
   }, true);
-  $('search').addEventListener('input', render);
-  $('only-submitted').addEventListener('change', render);
+  $('search').addEventListener('input', () => { showing = PAGE; render(); });
+  $('only-submitted').addEventListener('change', () => { showing = PAGE; render(); });
+  $('clients').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-list]');
+    if (!b) return;
+    if (b.dataset.list === 'more') { showing += PAGE; render(); }
+    if (b.dataset.list === 'fold-all') {
+      [...folds.keys()].filter((k) => k.startsWith('card-')).forEach((k) => folds.set(k, false));
+      render();
+    }
+  });
   $('refresh').addEventListener('click', loadClients);
   document.addEventListener('click', (e) => { if (e.target.id === 'admin-out') Auth.signOut(); });
 
