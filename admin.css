@@ -217,3 +217,4 @@
 /* Client list: count, Fold all, Show more */
 .admin-list-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.8rem; font-size: 0.9rem; }
 .admin-more { display: block; margin: 0.4rem auto 0; }
+.ms-stage-note { font-size: 0.78rem; font-weight: 500; color: var(--muted); }

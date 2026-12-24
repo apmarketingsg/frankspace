@@ -150,7 +150,9 @@
   function timelineBlock(c) {
     const st = c.journey.stage;
     const late = c.milestones.filter((x) => milestoneStatus(x).kind === 'late').length;
-    const stages = JOURNEY.filter((s) => s.n <= st + 1);
+    // New milestones go on the client's current stage only. Earlier stages keep theirs (still
+    // editable); a stage that is not unlocked yet is shown only if it already has milestones.
+    const stages = JOURNEY.filter((s) => s.n <= st || c.milestones.some((x) => x.stage === s.id));
     const row = (x) => `
       <li class="ms-row ms-${milestoneStatus(x).kind}" data-ms="${x.id}">
         <label class="ms-desc">Description<input type="text" class="input" data-ms-field="title" maxlength="300" value="${esc(x.title)}"></label>
@@ -174,9 +176,10 @@
         <summary><h3>Timeline</h3>${late ? `<span class="muted"><strong class="ms-late-text">${late} behind plan</strong></span>` : ''}</summary>
         ${stages.map((s) => {
           const list = sortMilestones(c.milestones.filter((x) => x.stage === s.id));
-          return `<div class="ms-stage"><h4>${esc(s.name)}</h4><ul class="ms-list">${list.map(row).join('')}${blank(s)}</ul></div>`;
+          const note = s.n < st ? '<span class="ms-stage-note">Stage completed: no new milestones</span>' : s.n > st ? '<span class="ms-stage-note">Not unlocked yet</span>' : '';
+          return `<div class="ms-stage"><h4>${esc(s.name)}${note}</h4><ul class="ms-list">${list.map(row).join('')}${s.n === st ? blank(s) : ''}</ul></div>`;
         }).join('')}
-        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Everything saves by itself when you leave a box. Type a description in the blank row to add a milestone; a new blank row appears for the next one.</p>
+        <p class="muted doc-hint">Clients see these on each stage page once that stage is open. Everything saves by itself when you leave a box. Type a description in the blank row to add a milestone; a new blank row appears for the next one. Milestones can be added to the current stage only.</p>
       </details>`;
   }
 
