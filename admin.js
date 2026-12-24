@@ -74,7 +74,7 @@
     $('counts').innerHTML = JOURNEY.map((s) => `<div><strong>${clients.filter((c) => c.journey.stage === s.n).length}</strong><span>${esc(s.name)}</span></div>`).join('');
     const term = $('search').value.trim().toLowerCase();
     const list = clients.filter((c) => (!$('only-submitted').checked || c.submission)
-      && (!term || [c.full_name, c.phone, c.email, c.quote?.ref, c.submission?.ref].some((v) => String(v || '').toLowerCase().includes(term))));
+      && (!term || [c.full_name, c.phone, c.email, c.quote?.ref, c.submission?.ref, addressOf(c)].some((v) => String(v || '').toLowerCase().includes(term))));
     // Newest first, 20 at a time, so a long list of enquiries does not flood the page.
     const shown = list.slice(0, showing);
     const more = list.length - shown.length;
@@ -86,6 +86,12 @@
   }
   const PAGE = 20;
   let showing = PAGE;
+
+  // The property address typed into the confirmed quote: the latest issued version first, else the draft.
+  const addressOf = (c) => {
+    const q = c.cqs.find((x) => x.status === 'issued' && String(x.address || '').trim()) || c.cqs.find((x) => String(x.address || '').trim());
+    return q ? String(q.address).trim().replace(/\s*\n\s*/g, ', ') : '';
+  };
 
   function card(c) {
     const st = c.journey.stage;
@@ -100,7 +106,7 @@
      <details class="admin-client-fold" data-fold="card-${c.id}" ${isOpen(`card-${c.id}`, false) ? 'open' : ''}>
       <summary class="admin-client-head">
         <div>
-          <h2>${esc(c.full_name || 'No name')}</h2>
+          <h2>${esc(c.full_name || 'No name')}${addressOf(c) ? `<span class="admin-address">${esc(addressOf(c))}</span>` : ''}</h2>
           <p class="admin-contact">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : 'No phone'} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>
           <p class="admin-glance muted">${esc([ref, c.submission ? `submitted ${date(c.submission.created_at)}` : 'not submitted', c.cqs.find((q) => q.status === 'issued') ? `confirmed quote ${CQ.ref(c.cqs.find((q) => q.status === 'issued'))}` : ''].filter(Boolean).join(' · '))}</p>
         </div>
