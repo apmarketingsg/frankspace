@@ -54,7 +54,7 @@ const AdminQuote = (() => {
       seed = { ...CQ.fromPlanner(data), source_ref: data.ref, discount: 0, discount_label: 'Discount' };
     } else if (from && from.id) {
       const f = CQ.splitNotes(from);
-      seed = { home: f.home, address: f.address, lines: f.lines, excluded: f.excluded, notes: f.notes, source_ref: f.source_ref, discount: f.discount, discount_label: f.discount_label };
+      seed = { home: f.home, address: f.address, themes: f.themes || {}, lines: f.lines, excluded: f.excluded, notes: f.notes, source_ref: f.source_ref, discount: f.discount, discount_label: f.discount_label };
     } else {
       seed = { home: c.quote?.property || '', lines: [{ area: '', item: '', scope: '', amount: '' }], excluded: CQ.standardExcluded(), notes: CQ.standardNotes(), source_ref: c.submission?.ref || c.quote?.ref || null, discount: 0, discount_label: 'Discount' };
     }
@@ -86,8 +86,35 @@ const AdminQuote = (() => {
   function open(c, q) {
     ed = { c, q: CQ.splitNotes(JSON.parse(JSON.stringify(q))), dirty: false };
     if (!Array.isArray(ed.q.lines)) ed.q.lines = [];
+    if (!ed.q.themes || typeof ed.q.themes !== 'object') ed.q.themes = {};
     draw();
     if (!dlg.open) dlg.showModal();
+    if (!Object.keys(ed.q.themes).length && ed.q.source_ref) loadThemes(ed);
+  }
+
+  // Drafts started before themes were kept: take them from the planner quote.
+  async function loadThemes(cur) {
+    const { data } = await Auth.db.from('quotes').select('quote_data, quote_text').eq('user_id', cur.c.id).eq('ref', cur.q.source_ref).maybeSingle();
+    if (ed !== cur || !data) return;
+    const t = CQ.themesFrom(data);
+    const found = CQ.themeAreas(cur.q.lines).filter((a) => t[a]);
+    if (!found.length) return;
+    found.forEach((a) => { if (!String(cur.q.themes[a] || '').trim()) cur.q.themes[a] = t[a]; });
+    cur.dirty = true;
+    drawThemes();
+    say('Themes filled in from the planner quote. Save to keep them.', 'ok');
+  }
+
+  function themesHtml() {
+    const list = CQ.themeAreas(ed.q.lines);
+    if (!list.length) return '';
+    return `<h3>Design theme for each area</h3>
+      <p class="muted">Shown under each area on the quotation. Pick from the list or type your own; leave a box empty to leave it out.</p>
+      <div class="cq-theme-grid">${list.map((a) => `<label>${esc(a)}<input class="input" list="cq-theme-list" data-theme-area="${esc(a)}" value="${esc(ed.q.themes[a] || '')}" placeholder="e.g. Modern" maxlength="80"></label>`).join('')}</div>`;
+  }
+  function drawThemes() {
+    const box = document.getElementById('cq-themes-box');
+    if (box) box.innerHTML = themesHtml();
   }
 
   function lineHtml(l, i) {
@@ -127,6 +154,7 @@ const AdminQuote = (() => {
         <label>Home<input class="input" data-q="home" value="${esc(q.home || '')}"></label>
         <label>Address<textarea class="input" rows="2" data-q="address" maxlength="300" placeholder="e.g. Blk 123 Tampines Street 45, #08-123, Singapore 520123">${esc(q.address || '')}</textarea></label>
       </div>
+      <section class="cq-themes" id="cq-themes-box">${themesHtml()}</section>
       ${q.source_ref && q.lines.some((l) => !String(l.scope || '').trim()) ? '<p class="cq-fill"><button type="button" class="link-btn" data-ed="fill">Fill in empty "what is included" boxes from the planner quote</button></p>' : ''}
       <div class="cq-lines">${q.lines.map(lineHtml).join('')}</div>
       <button type="button" class="btn btn-small btn-ghost" data-ed="add">+ Add line</button>
@@ -162,8 +190,11 @@ const AdminQuote = (() => {
     const lines = clean(q.lines);
     if (!lines.length) { say('Add at least one line before saving.', 'warn'); return null; }
     if (lines.some((l) => !l.item)) { say('Every line needs an item name.', 'warn'); return null; }
+    const areasNow = CQ.themeAreas(lines);
+    const themes = {};
+    areasNow.forEach((a) => { const t = String((q.themes || {})[a] || '').trim(); if (t) themes[a] = t; });
     const patch = {
-      home: String(q.home || '').trim() || null, address: String(q.address || '').trim() || null,
+      home: String(q.home || '').trim() || null, address: String(q.address || '').trim() || null, themes,
       excluded: String(q.excluded || '').trim(), lines, discount: num(q.discount) || 0,
       discount_label: String(q.discount_label || '').trim() || 'Discount', notes: q.notes || null,
       updated_at: new Date().toISOString(), updated_by: Auth.user.id, ...extra,
@@ -183,6 +214,7 @@ const AdminQuote = (() => {
 
   dlg.addEventListener('input', (e) => {
     const t = e.target;
+    if (t.dataset.themeArea) { ed.q.themes[t.dataset.themeArea] = t.value; ed.dirty = true; return; }
     if (t.dataset.f) {
       const i = Number(t.closest('[data-i]').dataset.i);
       ed.q.lines[i][t.dataset.f] = t.value;
@@ -192,6 +224,13 @@ const AdminQuote = (() => {
     document.getElementById('cq-totals').innerHTML = totalsHtml();
     if (t.dataset.f === 'area') document.getElementById('cq-areas').innerHTML = [...new Set(ed.q.lines.map((l) => l.area).filter(Boolean))].map((a) => `<option value="${esc(a)}">`).join('');
   });
+
+  // A renamed or new area gets its theme box once the admin leaves the area box.
+  dlg.addEventListener('change', (e) => { if (ed && e.target.dataset.f === 'area') drawThemes(); });
+
+  // Theme names from the planner's list (rates.js), for the theme boxes.
+  const themeList = document.getElementById('cq-theme-list');
+  if (themeList && typeof THEMES !== 'undefined') themeList.innerHTML = THEMES.filter((t) => t.id !== 'unsure').map((t) => `<option value="${esc(t.name)}">`).join('');
 
   function close() {
     if (ed && ed.dirty && !confirm('Close without saving your changes?')) return;

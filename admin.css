@@ -205,3 +205,11 @@
 .ms-saved.ok:not(:empty)::before { content: "\2713  "; }
 .ms-saved.info { color: var(--muted); }
 .ms-saved.warn { color: #a6432b; }
+
+/* Confirmed quote editor: design theme per area */
+.cq-themes:empty { display: none; }
+.cq-themes { border: 1px solid var(--line); border-radius: 14px; padding: 0.9rem 1rem; }
+.cq-themes h3 { margin: 0; font-size: 1rem; color: var(--navy); }
+.cq-themes > p { margin: 0.2rem 0 0.7rem; font-size: 0.85rem; }
+.cq-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem 0.8rem; }
+.cq-theme-grid label { display: grid; gap: 0.25rem; font-size: 0.85rem; font-weight: 600; color: var(--navy); }

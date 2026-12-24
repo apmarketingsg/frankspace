@@ -932,7 +932,13 @@ function quoteData() {
       lines.push({ area: r.name, item: row[1] + detail, scope: detailLines(r, row), amount: isPending(r, row) ? null : price(r, row) });
     });
   });
-  return { home: homeLabel(), lines, excluded: exclusions(), site: siteVisitRooms().map((r) => r.name), authority: authority() };
+  // Design theme per area, as the client chose it. Two rooms with the same name share an entry.
+  const themes = {};
+  withHome().filter((r) => !isHome(r) && selectedItems(r).length).forEach((r) => {
+    const t = themeOf(state.styles[r.id]).name;
+    themes[r.name] = themes[r.name] && themes[r.name] !== t && !themes[r.name].split(' / ').includes(t) ? `${themes[r.name]} / ${t}` : t;
+  });
+  return { home: homeLabel(), lines, excluded: exclusions(), site: siteVisitRooms().map((r) => r.name), authority: authority(), themes };
 }
 
 // What was submitted: the reference plus the total, so a changed quote can be sent again.

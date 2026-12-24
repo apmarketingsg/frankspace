@@ -67,6 +67,22 @@ const CQ = (() => {
     return { lines: out, filled };
   }
 
+  // Design theme per area from the planner quote. Newer quotes carry it in quote_data; older ones
+  // only in the quote text, as "Kitchen (Modern): S$...".
+  function themesFrom(row) {
+    const d = row && row.quote_data;
+    if (d && d.themes && typeof d.themes === 'object') return { ...d.themes };
+    const out = {};
+    String((row && row.quote_text) || '').split('\n').forEach((t) => {
+      const m = t.match(/^([^-].*?) \(([^)]+)\): (S\$[\d,]+|At site visit|S\$\.\.\.)$/);
+      if (!m || /^(Frank Space|Home|Unit size|My budget|Total estimate)/.test(t)) return;
+      out[m[1]] = out[m[1]] && out[m[1]] !== m[2] && !out[m[1]].split(' / ').includes(m[2]) ? `${out[m[1]]} / ${m[2]}` : m[2];
+    });
+    return out;
+  }
+  // Areas that can carry a theme: every named area except the whole-home line.
+  const themeAreas = (lines) => areas(lines).map((g) => g.name).filter((n) => !/^(General|Whole home)$/i.test(n));
+
   // Start a confirmed quote from what the client submitted in the planner.
   // Newer quotes carry structured lines (quote_data); older ones only have the quote text.
   function fromPlanner(row) {
@@ -77,6 +93,7 @@ const CQ = (() => {
         lines: d.lines.map((l) => ({ area: l.area, item: l.item, scope: (l.scope || []).join('\n'), amount: l.amount == null ? '' : l.amount })),
         excluded: standardExcluded(d.excluded || [], d.authority),
         notes: standardNotes(),
+        themes: themesFrom(row),
       };
     }
     const lines = [];
@@ -87,7 +104,7 @@ const CQ = (() => {
       const item = t.match(/^- (.+): (S\$[\d,]+|At site visit|S\$\.\.\.)$/);
       if (item) lines.push({ area, item: item[1], scope: '', amount: /^S\$[\d,]+$/.test(item[2]) ? Number(item[2].replace(/[^\d]/g, '')) : '' });
     });
-    return { home: (row && row.property) || '', lines, excluded: standardExcluded(), notes: standardNotes() };
+    return { home: (row && row.property) || '', lines, excluded: standardExcluded(), notes: standardNotes(), themes: themesFrom(row) };
   }
 
   // The printable quotation, used by quote.html and the editor preview.
@@ -111,6 +128,7 @@ const CQ = (() => {
       ${groups.map((g) => `
         <section class="quote-room">
           <div class="quote-room-head"><h3>${esc(g.name)}</h3><strong>${money(g.lines.reduce((a, l) => a + (num(l.amount) || 0), 0))}</strong></div>
+          ${q.themes && String(q.themes[g.name] || '').trim() ? `<p class="muted cq-theme">Theme: ${esc(q.themes[g.name])}</p>` : ''}
           ${g.lines.map((l) => `
             <div class="quote-item">
               <div class="quote-line"><span>${esc(l.item || '')}</span><span>${money(num(l.amount))}</span></div>
@@ -132,5 +150,5 @@ const CQ = (() => {
     </article>`;
   }
 
-  return { esc, num, money, day, ref, subtotal, total, unpriced, areas, fromPlanner, standardNotes, standardExcluded, splitNotes, fillScope, documentHtml };
+  return { esc, num, money, day, ref, subtotal, total, unpriced, areas, themesFrom, themeAreas, fromPlanner, standardNotes, standardExcluded, splitNotes, fillScope, documentHtml };
 })();

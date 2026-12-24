@@ -574,3 +574,4 @@ button.account-btn { font-family: inherit; }
 .stage-eyebrow .eyebrow { margin-bottom: 0.7rem; }
 .stage-eyebrow + .stage-tabs { padding-top: 0; }
 @media (max-width: 720px) { .stage-eyebrow { padding-top: 1.1rem; } .stage-eyebrow .eyebrow { margin-bottom: 0.5rem; } }
+.cq-theme { margin: 0.15rem 0 0.5rem; font-size: 0.9rem; }
