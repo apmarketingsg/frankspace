@@ -14,6 +14,7 @@ The page walks a visitor through the six stages of a renovation and shows which 
 - `planner.html`, `planner.css`, `planner.js`: the six-step budget planner (home, rooms, scope of works, design themes, budget allocation, quote). Served at `/planner`.
 - `confirmed-quote.js`: shared helpers and the printable layout for confirmed quotes.
 - `admin-quote.js`: the confirmed quote editor on the admin page.
+- `admin-accounts.js`: the Accounts tab on the admin page (edit and delete accounts), backed by `supabase/functions/accounts`.
 - `quote.html`: the printable confirmed quotation (clients see issued versions; admins see drafts too).
 - `journey-stages.js`, `journey.js`: the renovation stage tabs on the planner page and the text of each stage
 - `admin.html`, `admin.css`, `admin.js`: the admin page at `/admin`, where Frank Space unlocks each client's next stage
@@ -61,12 +62,13 @@ python3 -m http.server 8000
 - Client details: Table Editor, `profiles` (name, phone, email). A database trigger fills it in when someone registers.
 - Every quote a signed-in client opens is saved to the `quotes` table (name, phone, email, reference, total, full plan, quote text).
 - The floor plan reader (`/api/read-floorplan`) refuses requests without a valid sign-in, so strangers cannot use your Gemini key.
-- Forgotten passwords: reset them in Authentication, Users (the "..." menu on the user). A self-service "forgot password" email needs custom SMTP and the Site URL set first.
+- Forgotten passwords: "Forgot your password?" in the sign-in box (and on the admin sign-in) asks for the email and sends a reset link through the `accounts` Edge Function. The link opens the planner, where the client types a new password twice and stays signed in. The link works once and expires after 1 hour; each email gets at most 3 reset emails an hour, and the page never says whether an email has an account. The email goes out from Gmail if `GMAIL_USER` and `GMAIL_APP_PASSWORD` are set, otherwise Resend if `QUOTE_FROM_EMAIL` is on a verified domain, otherwise Supabase's own email service (which only delivers to your Supabase team members until custom SMTP is set). Set the secret `SITE_URL` when the domain changes (default `https://frankspace-lovat.vercel.app`).
+- Accounts tab on `/admin`: every registered account with name, email, mobile, registration and last sign-in dates and what it holds. **Edit** changes name, mobile and email (the email is also the sign-in). **Delete** asks you to type the client's email, then removes the login, profile, saved plans (with the floor plan), quotes, submissions, stage, timeline, confirmed quotes, document records and every uploaded file. Admin accounts cannot be deleted there.
 
 Settings in the Supabase dashboard:
 1. Authentication, Sign In / Providers, Email: switch **Confirm email** off, so new clients are signed in straight away.
 2. Authentication, Sign In / Providers, Email: switch on **Prevent use of leaked passwords** if your plan offers it (Supabase lists it for paid plans).
-3. Later, for password reset emails: Authentication, URL Configuration (Site URL = live address) and Emails, SMTP (your own sender).
+3. Authentication, URL Configuration: set Site URL to the live address. Only needed for the Supabase email fallback.
 
 ## Quote submissions ("Submit to Frank Space for discount")
 

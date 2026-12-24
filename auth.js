@@ -17,7 +17,23 @@ const Auth = (() => {
   let session = null;
   const listeners = [];
   let pending = null; // { resolve } while the dialog is open
+  let recovering = false; // true while a client sets a new password from a reset link
   const dlg = document.getElementById('login-dialog');
+
+  // A password reset link lands here as #recovery=<token> (our own email) or
+  // #access_token=...&type=recovery (Supabase's email). Read it, then clear it from the address bar.
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const recovery = dlg && client ? {
+    token: hash.get('recovery'),
+    access: hash.get('type') === 'recovery' ? hash.get('access_token') : null,
+    refresh: hash.get('refresh_token'),
+    failed: hash.get('error_code') || (hash.get('error') ? 'error' : null),
+    forgot: location.hash === '#forgot',
+  } : null;
+  if (recovery && (recovery.token || recovery.access || recovery.failed || recovery.forgot)) {
+    recovering = Boolean(recovery.token || recovery.access);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 
   const notify = () => listeners.forEach((fn) => fn(session));
   const ready = client
@@ -28,7 +44,7 @@ const Auth = (() => {
     client.auth.onAuthStateChange((_event, s) => {
       session = s;
       notify();
-      if (s && dlg && (pending || dlg.open)) finish(true);
+      if (s && dlg && !recovering && (pending || dlg.open)) finish(true);
     });
   }
 
@@ -40,6 +56,8 @@ const Auth = (() => {
     plan: ['Create a free account to upload your floor plan', 'Our AI reads your plan and sizes every room. Your account keeps your plan safe so our team can get back to you.'],
     quote: ['Create a free account to see your quote', 'Your quote is saved to your account, so you can come back to it and our team can call you about it. Your plan so far stays as it is.'],
     header: ['Your Frank Space account', 'Save your plan and quote to your account.'],
+    forgot: ['Reset your password', ''],
+    newpass: ['Choose a new password', 'Pick a password of at least 8 characters. You will stay signed in.'],
   };
 
   function status(message = '', kind = 'info') {
@@ -51,24 +69,36 @@ const Auth = (() => {
 
   function setMode(m, keepStatus = false) {
     mode = m;
-    $('[data-stage="register"]').hidden = m !== 'register';
-    $('[data-stage="signin"]').hidden = m !== 'signin';
+    dlg.querySelectorAll('[data-stage]').forEach((el) => { el.hidden = el.dataset.stage !== m; });
+    $('.login-tabs').hidden = m === 'forgot' || m === 'newpass';
     dlg.querySelectorAll('.login-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.login === `mode-${m}`)));
+    if (m === 'forgot' || m === 'newpass') {
+      const [title, lead] = REASONS[m];
+      $('#login-title').textContent = title;
+      $('#login-lead').textContent = lead;
+      $('#login-lead').hidden = !lead;
+    } else {
+      const [title, lead] = REASONS[lastReason] || REASONS.header;
+      $('#login-title').textContent = title;
+      $('#login-lead').textContent = lead;
+      $('#login-lead').hidden = false;
+    }
     // Carry the email across so clients don't type it twice.
-    const from = m === 'signin' ? '#reg-email' : '#login-email';
-    const to = m === 'signin' ? '#login-email' : '#reg-email';
-    if (!$(to).value) $(to).value = $(from).value;
+    const typed = $('#login-email').value || $('#reg-email').value || $('#forgot-email').value;
+    ['#login-email', '#reg-email', '#forgot-email'].forEach((id) => { if (!$(id).value) $(id).value = typed; });
     if (!keepStatus) status();
     setTimeout(() => {
-      const first = m === 'register' ? (['#reg-name', '#reg-phone', '#reg-email', '#reg-password'].find((id) => !$(id).value) || '#reg-name') : ($('#login-email').value ? '#login-password' : '#login-email');
+      const first = m === 'register' ? (['#reg-name', '#reg-phone', '#reg-email', '#reg-password'].find((id) => !$(id).value) || '#reg-name')
+        : m === 'forgot' ? '#forgot-email'
+          : m === 'newpass' ? '#new-password'
+            : ($('#login-email').value ? '#login-password' : '#login-email');
       $(first).focus();
     }, 50);
   }
 
+  let lastReason = 'header';
   function open(reason = 'header', startMode = 'register') {
-    const [title, lead] = REASONS[reason] || REASONS.header;
-    $('#login-title').textContent = title;
-    $('#login-lead').textContent = lead;
+    lastReason = reason;
     setMode(startMode);
     if (!dlg.open) dlg.showModal();
   }
@@ -77,6 +107,9 @@ const Auth = (() => {
     if (dlg.open) dlg.close();
     $('#reg-password').value = '';
     $('#login-password').value = '';
+    $('#new-password').value = '';
+    $('#new-password2').value = '';
+    recovering = false;
     const p = pending;
     pending = null;
     if (p) p.resolve(ok);
@@ -142,18 +175,89 @@ const Auth = (() => {
     status('That email and password do not match. New here? Create an account instead.', 'warn');
   }
 
+  async function forgot() {
+    const email = $('#forgot-email').value.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return status('Please enter a valid email address.', 'warn');
+    busy(true);
+    let ok = false;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/accounts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
+        body: JSON.stringify({ action: 'reset', email }),
+      });
+      ok = res.ok;
+    } catch { /* offline */ }
+    busy(false);
+    if (!ok) return status('We could not send the email just now. Please try again in a minute, or contact us.', 'warn');
+    $('#login-email').value = email;
+    status(`If ${email} has a Frank Space account, a reset link is on its way. It expires in 1 hour, so please check your inbox and spam folder soon.`, 'ok');
+  }
+
+  async function newPassword() {
+    const pw = $('#new-password').value;
+    if (pw.length < 8) return status('Please choose a password of at least 8 characters.', 'warn');
+    if (pw !== $('#new-password2').value) return status('The two passwords do not match. Please type them again.', 'warn');
+    if (!session) return setMode('forgot') || status('Your reset link has expired. Please ask for a new one.', 'warn');
+    busy(true);
+    const { error } = await client.auth.updateUser({ password: pw });
+    busy(false);
+    if (error) {
+      if (/different|same/i.test(error.message)) return status('Please choose a password different from your old one.', 'warn');
+      if (/weak|password/i.test(error.message)) return status(`Please choose a stronger password (${error.message}).`, 'warn');
+      return status(`We could not save your new password (${error.message}).`, 'warn');
+    }
+    $('#new-password').value = '';
+    $('#new-password2').value = '';
+    dlg.querySelectorAll('[data-stage]').forEach((el) => { el.hidden = true; });
+    status('Your password is changed and you are signed in. Use the new password next time.', 'ok');
+    recovering = false;
+    setTimeout(() => finish(true), 2500);
+  }
+
+  // Arriving from a reset link: sign in with the link, then ask for the new password.
+  async function startRecovery() {
+    if (!recovery) return;
+    if (recovery.forgot) { open('header', 'forgot'); return; }
+    if (recovery.failed) {
+      open('header', 'forgot');
+      status('That reset link has expired or was already used. Please ask for a new one below.', 'warn');
+      return;
+    }
+    if (!recovering) return;
+    open('header', 'newpass');
+    status('Checking your reset link...', 'info');
+    busy(true);
+    const { error } = recovery.token
+      ? await client.auth.verifyOtp({ token_hash: recovery.token, type: 'recovery' })
+      : await client.auth.setSession({ access_token: recovery.access, refresh_token: recovery.refresh || '' });
+    busy(false);
+    if (error) {
+      recovering = false;
+      setMode('forgot');
+      status('That reset link has expired or was already used. Please ask for a new one below.', 'warn');
+      return;
+    }
+    status();
+  }
+
   if (dlg) dlg.addEventListener('click', (e) => {
     const a = e.target.closest('[data-login]');
     if (e.target === dlg || (a && a.dataset.login === 'close')) { finish(false); return; }
     if (!a) return;
     if (a.dataset.login === 'mode-register') setMode('register');
     if (a.dataset.login === 'mode-signin') setMode('signin');
+    if (a.dataset.login === 'mode-forgot') setMode('forgot');
   });
   if (dlg) dlg.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (mode === 'register') register(); else signIn();
+    if (mode === 'register') register();
+    else if (mode === 'forgot') forgot();
+    else if (mode === 'newpass') newPassword();
+    else signIn();
   });
   if (dlg) dlg.addEventListener('cancel', () => finish(false));
+  ready.then(startRecovery);
 
   /* ---------- Public ---------- */
   return {

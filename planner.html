@@ -103,7 +103,21 @@
         <input type="password" id="login-password" class="input" autocomplete="current-password" required>
         <button type="submit" class="btn" data-login="signin">Sign in</button>
         <p class="login-small">New here? <button type="button" class="link-btn" data-login="mode-register">Create an account</button></p>
-        <p class="login-small">Forgot your password? Call or email us and we will reset it for you.</p>
+        <p class="login-small"><button type="button" class="link-btn" data-login="mode-forgot">Forgot your password?</button></p>
+      </div>
+      <div data-stage="forgot" hidden>
+        <p class="login-small">Enter the email you registered with. We will send you a link to choose a new password.</p>
+        <label for="forgot-email">Email</label>
+        <input type="email" id="forgot-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+        <button type="submit" class="btn" data-login="forgot">Email me a reset link</button>
+        <p class="login-small"><button type="button" class="link-btn" data-login="mode-signin">Back to sign in</button></p>
+      </div>
+      <div data-stage="newpass" hidden>
+        <label for="new-password">New password</label>
+        <input type="password" id="new-password" class="input" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
+        <label for="new-password2">Type it again</label>
+        <input type="password" id="new-password2" class="input" autocomplete="new-password" minlength="8" required>
+        <button type="submit" class="btn" data-login="newpass">Save new password</button>
       </div>
       <p class="login-status status" hidden></p>
       <p class="login-small muted">We use your details only to save your plan and contact you about your renovation.</p>

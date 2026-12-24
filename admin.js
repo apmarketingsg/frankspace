@@ -16,8 +16,22 @@
   function show(which) {
     $('admin-signin').hidden = which !== 'signin';
     $('not-admin').hidden = which !== 'not-admin';
-    $('dashboard').hidden = which !== 'dashboard';
+    $('dashboard').hidden = which !== 'dashboard' || view !== 'dashboard';
+    $('accounts').hidden = which !== 'dashboard' || view !== 'accounts';
+    $('admin-views').hidden = which !== 'dashboard';
   }
+
+  // Two views for admins: clients and stages, and accounts (admin-accounts.js).
+  let view = 'dashboard';
+  $('admin-views').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (!b) return;
+    view = b.dataset.view;
+    document.querySelectorAll('#admin-views [data-view]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    show('dashboard');
+    if (view === 'accounts' && typeof AdminAccounts !== 'undefined') AdminAccounts.load();
+    else loadClients();
+  });
 
   function renderUser() {
     const u = Auth.user;
@@ -351,7 +365,7 @@
     if (error) { st.textContent = /rate|too many/i.test(error.message) ? 'Too many attempts. Please wait a minute.' : 'That email and password do not match.'; st.hidden = false; }
   });
 
-  window.AdminApp = { isOpen, render: () => render(), rowStatus: (el, m, k) => rowStatus(el, m, k), find: (id) => clients.find((x) => x.id === id) };
+  window.AdminApp = { isOpen, reload: () => loadClients(), render: () => render(), rowStatus: (el, m, k) => rowStatus(el, m, k), find: (id) => clients.find((x) => x.id === id) };
 
   // The session can be ready before this script runs, so start once it is, then on every change.
   let last;

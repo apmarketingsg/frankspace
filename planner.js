@@ -255,7 +255,8 @@ function floorPlanPanel() {
       ${preview}
       ${planFile ? `
       <div class="read-row">
-        <button type="button" class="btn" data-action="read-plan" ${reading ? 'disabled' : ''}>
+        ${reading || state.rooms.some((r) => r.source === 'ai') ? '' : '<p class="read-next">Next step: press the button below so our AI can read your plan.</p>'}
+        <button type="button" class="btn btn-read-plan ${reading || state.rooms.some((r) => r.source === 'ai') ? '' : 'is-new'}" data-action="read-plan" ${reading ? 'disabled' : ''}>
           ${reading ? '<span class="spinner"></span>Reading your plan...' : (state.rooms.some((r) => r.source === 'ai') ? 'Read my floor plan again' : 'Read my floor plan')}
         </button>
       </div>` : ''}`;

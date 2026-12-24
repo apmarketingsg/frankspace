@@ -23,8 +23,8 @@
   <main class="planner container admin">
     <div class="planner-intro">
       <p class="eyebrow">Admin</p>
-      <h1>Clients and stages</h1>
-      <p class="lead">Approve a client's next stage to unlock it in their planner. Notes you save show on the client's stage page.</p>
+      <h1>Clients and accounts</h1>
+      <p class="lead">Approve a client's next stage to unlock it in their planner, and manage the accounts registered on the website.</p>
     </div>
 
     <form class="panel admin-signin" id="admin-signin" hidden novalidate>
@@ -35,11 +35,27 @@
       <input type="password" id="admin-password" class="input" autocomplete="current-password" required>
       <button type="submit" class="btn">Sign in</button>
       <p class="status warn" id="signin-status" hidden></p>
+      <p class="login-small"><a href="planner.html#forgot">Forgot your password?</a></p>
     </form>
 
     <section class="panel" id="not-admin" hidden>
       <h2>No admin access</h2>
       <p class="panel-hint">This account is a client account. Sign out and sign in with an admin account.</p>
+    </section>
+
+    <div class="admin-views" id="admin-views" role="tablist" hidden>
+      <button type="button" role="tab" data-view="dashboard" aria-selected="true">Clients and stages</button>
+      <button type="button" role="tab" data-view="accounts" aria-selected="false">Accounts</button>
+    </div>
+
+    <section id="accounts" hidden>
+      <div class="admin-tools">
+        <input type="search" class="input" id="acc-search" placeholder="Search name, phone or email">
+        <button type="button" class="link-btn" id="acc-refresh">Refresh</button>
+      </div>
+      <p class="panel-hint">Every account registered on the website. Deleting an account removes the client's login, plans and floor plan, quotes, submissions, timeline, confirmed quotes and every uploaded document. It cannot be undone.</p>
+      <p class="status" id="acc-status" hidden></p>
+      <div id="acc-list"></div>
     </section>
 
     <section id="dashboard" hidden>
@@ -59,11 +75,26 @@
   </dialog>
   <datalist id="cq-areas"></datalist>
 
+  <dialog class="cq-editor acc-delete" id="acc-delete" aria-labelledby="acc-del-title">
+    <form class="cq-editor-inner" method="dialog" novalidate>
+      <h2 id="acc-del-title">Delete this account?</h2>
+      <p id="acc-del-what"></p>
+      <label for="acc-del-type">To confirm, type the client's email address</label>
+      <input type="text" id="acc-del-type" class="input" autocomplete="off" spellcheck="false">
+      <p class="status warn" id="acc-del-status" hidden></p>
+      <div class="admin-actions">
+        <button type="button" class="btn btn-danger" id="acc-del-go">Delete account and all its data</button>
+        <button type="button" class="link-btn" id="acc-del-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="vendor/supabase/supabase.js"></script>
   <script src="auth.js"></script>
   <script src="journey-stages.js"></script>
   <script src="confirmed-quote.js"></script>
   <script src="admin.js"></script>
   <script src="admin-quote.js"></script>
+  <script src="admin-accounts.js"></script>
 </body>
 </html>

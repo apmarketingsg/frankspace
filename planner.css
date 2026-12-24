@@ -558,3 +558,13 @@ button.account-btn { font-family: inherit; }
 /* Confirmed quote: what is not included */
 .cq-excl { margin-top: 1.4rem; }
 .cq-excl h3 { font-size: 1rem; margin-bottom: 0.4rem; }
+
+/* "Read my floor plan": full width and in coral, so clients see it is the next step after uploading. */
+.read-row { display: grid; gap: 0.5rem; }
+.read-next { margin: 0; font-weight: 600; color: var(--coral); font-size: 0.95rem; }
+.btn.btn-read-plan { width: 100%; justify-content: center; background: var(--coral); border-color: var(--coral); color: #fff; font-size: 1.05rem; font-weight: 700; padding: 1rem 1.4rem; box-shadow: 0 8px 22px rgba(226, 103, 74, 0.35); }
+.btn.btn-read-plan:hover:not(:disabled) { background: #c9543a; border-color: #c9543a; }
+.btn.btn-read-plan:disabled { opacity: 0.85; }
+.btn.btn-read-plan.is-new { animation: read-pulse 1.8s ease-in-out infinite; }
+@keyframes read-pulse { 0%, 100% { box-shadow: 0 8px 22px rgba(226, 103, 74, 0.35), 0 0 0 0 rgba(226, 103, 74, 0.45); } 50% { box-shadow: 0 8px 22px rgba(226, 103, 74, 0.35), 0 0 0 9px rgba(226, 103, 74, 0); } }
+@media (prefers-reduced-motion: reduce) { .btn.btn-read-plan.is-new { animation: none; } }

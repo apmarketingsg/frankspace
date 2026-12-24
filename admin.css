@@ -164,3 +164,37 @@
 .cq-older-list > summary::-webkit-details-marker { display: none; }
 .cq-older-list > summary::before { content: '\25B8'; display: inline-block; margin-right: 0.4rem; color: var(--coral); transition: transform 0.15s; }
 .cq-older-list[open] > summary::before { transform: rotate(90deg); }
+
+/* Clients and stages / Accounts switch */
+.admin-views { display: inline-flex; gap: 0.3rem; padding: 0.3rem; background: #ece7dd; border-radius: 999px; margin-bottom: 1.4rem; }
+.admin-views[hidden] { display: none; }
+.admin-views button { font: inherit; font-weight: 600; font-size: 0.92rem; border: 0; background: transparent; color: var(--navy); padding: 0.55rem 1.2rem; border-radius: 999px; cursor: pointer; }
+.admin-views button[aria-selected="true"] { background: var(--navy); color: #fff; }
+
+/* Accounts */
+.acc-count { margin: 0 0 0.8rem; font-size: 0.9rem; }
+.acc-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1.1rem 1.4rem; margin-bottom: 0.8rem; }
+.acc-row h2 { margin: 0; font-size: 1.15rem; }
+.acc-row .status { flex-basis: 100%; margin: 0; }
+.acc-main { min-width: 0; flex: 1; }
+.acc-main .admin-glance { margin: 0.25rem 0 0; font-size: 0.85rem; }
+.acc-actions { display: flex; gap: 0.5rem; }
+.acc-badge { display: inline-block; vertical-align: middle; font-family: var(--sans); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; background: var(--navy); color: #fff; padding: 0.15rem 0.55rem; border-radius: 999px; margin-left: 0.4rem; }
+.acc-editing { display: grid; justify-content: stretch; }
+.acc-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; }
+.acc-form label { display: grid; gap: 0.3rem; font-weight: 600; font-size: 0.85rem; color: var(--navy); }
+.btn-danger { background: #b3361f; border-color: #b3361f; color: #fff; }
+.btn-danger:hover { background: #942b18; border-color: #942b18; }
+.btn-danger-ghost { background: transparent; color: #b3361f; border-color: #e7b3a8; }
+.btn-danger-ghost:hover { background: #fbe9e5; }
+.acc-delete { width: min(520px, calc(100vw - 2rem)); }
+.acc-delete h2 { margin: 0; color: #b3361f; }
+.acc-delete p { margin: 0; }
+.acc-delete label { font-weight: 600; font-size: 0.9rem; color: var(--navy); }
+@media (max-width: 720px) {
+  .acc-form { grid-template-columns: 1fr; }
+  .acc-actions { width: 100%; }
+  .admin-views { display: flex; }
+  .admin-views[hidden] { display: none; }
+  .admin-views button { flex: 1; padding: 0.55rem 0.6rem; }
+}
