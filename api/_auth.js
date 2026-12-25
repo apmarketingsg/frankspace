@@ -21,7 +21,7 @@ async function getUser(req) {
 }
 
 // Records one floor plan read for the signed-in client and says whether it is within the limits
-// (10 an hour and 30 a day per client, 500 a day for the whole site). Returns 'ok', 'user_limit',
+// (3 a day per client, admins unlimited, 500 a day for the whole site). Returns 'ok', 'user_limit',
 // 'site_limit', or 'error' if Supabase could not be reached.
 async function logFloorplanRead(req) {
   const header = req.headers.authorization || req.headers.Authorization || '';

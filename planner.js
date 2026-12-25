@@ -78,6 +78,7 @@ if (state.finish && !(FINISHES_FOR[`${state.property}:${state.subtype}`] || []).
 
 let planFile = null;        // the File object, kept in memory only
 let planPreviewUrl = null;
+let pendingThumb = null; // preview of an upload that the reader has not yet accepted
 let reading = false;
 let status = { text: '', kind: '' };
 
@@ -243,7 +244,7 @@ function floorPlanPanel() {
         <input type="file" id="plan-input" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
       </label>`;
   } else {
-    const src = state.planThumb || (state.plan.type !== 'application/pdf' ? planPreviewUrl : null);
+    const src = state.planThumb || pendingThumb || (state.plan.type !== 'application/pdf' ? planPreviewUrl : null);
     const preview = src
       ? `<div class="preview"><img src="${src}" alt="Your uploaded floor plan"></div>`
       : (planFile ? '<p class="status info">Preparing a preview...</p>' : '');
@@ -1252,10 +1253,13 @@ async function acceptFile(file) {
   state.rooms = state.rooms.filter((r) => r.source !== 'ai');
   state.aiNotes = '';
   state.planThumb = null;
+  pendingThumb = null;
   setStatus('');
   save(); render();
   try {
-    state.planThumb = await makeThumb(file);
+    // Kept on this device only until the reader confirms it is a floor plan; only then is it
+    // saved with the quote, so a stray or unsuitable picture never reaches the quote or our inbox.
+    pendingThumb = await makeThumb(file);
   } catch (err) {
     console.warn('Could not make a preview of the plan', err);
   }
@@ -1318,6 +1322,11 @@ async function readPlan() {
       return;
     }
     const data = await res.json().catch(() => ({}));
+    if (res.status === 422) {
+      planFile = null; pendingThumb = null; state.plan = null; state.planThumb = null;
+      if (planPreviewUrl) { URL.revokeObjectURL(planPreviewUrl); planPreviewUrl = null; }
+      throw Object.assign(new Error(data.error || 'This does not look like a floor plan.'), { plain: true });
+    }
     if (res.status === 429) throw Object.assign(new Error(data.error || 'Please try again later.'), { plain: true });
     if (!res.ok) throw new Error(data.error || 'failed');
 
@@ -1331,6 +1340,7 @@ async function readPlan() {
       confidence: r.confidence || 'medium',
     }));
     state.readWithSqm = unitSqm();
+    if (pendingThumb) state.planThumb = pendingThumb;
     state.rooms = [...found, ...state.rooms.filter((r) => r.source !== 'ai')];
     state.aiNotes = data.notes || '';
     setStatus(found.length
