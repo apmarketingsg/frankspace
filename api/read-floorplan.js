@@ -84,7 +84,7 @@ async function pickFallbackModel(apiKey, exclude) {
   }
 }
 
-const { getUser } = require('./_auth');
+const { getUser, logFloorplanRead } = require('./_auth');
 
 module.exports = async function handler(req, res) {
   // Setup check: open /api/read-floorplan in a browser. Shows whether the key is
@@ -136,6 +136,13 @@ module.exports = async function handler(req, res) {
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return res.status(500).json({ error: 'Floor plan reading is not configured' });
+
+  const { mimeType: mt, data: d0 } = req.body || {};
+  if (ALLOWED_TYPES.includes(mt) && typeof d0 === 'string' && d0 && d0.length <= MAX_BASE64_LENGTH) {
+    const limit = await logFloorplanRead(req);
+    if (limit === 'user_limit') return res.status(429).json({ error: 'You have read several floor plans recently. Please try again later, or fill in the rooms yourself.' });
+    if (limit === 'site_limit') return res.status(429).json({ error: 'Floor plan reading is busy today. Please fill in the rooms yourself, or try again tomorrow.' });
+  }
 
   const { mimeType, data, property, subtype } = req.body || {};
   const unitSqm = Number(req.body?.unitSqm) > 10 && Number(req.body?.unitSqm) < 2000 ? Math.round(Number(req.body.unitSqm) * 10) / 10 : null;

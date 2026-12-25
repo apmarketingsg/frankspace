@@ -1318,6 +1318,7 @@ async function readPlan() {
       return;
     }
     const data = await res.json().catch(() => ({}));
+    if (res.status === 429) throw Object.assign(new Error(data.error || 'Please try again later.'), { plain: true });
     if (!res.ok) throw new Error(data.error || 'failed');
 
     const found = (data.rooms || []).map((r) => ({
@@ -1336,7 +1337,7 @@ async function readPlan() {
       ? `We found ${found.length} space${found.length > 1 ? 's' : ''}. Please check them below.`
       : 'We could not pick out any rooms from this plan. You can add them yourself below.', found.length ? 'ok' : 'warn');
   } catch (err) {
-    const msg = err.message === 'not-deployed' || err instanceof TypeError
+    const msg = err.plain ? `${err.message}` : err.message === 'not-deployed' || err instanceof TypeError
       ? 'Automatic reading is not available right now. You can add your rooms yourself below.'
       : `Sorry, we could not read this plan (${err.message}). You can add your rooms yourself below.`;
     setStatus(msg, 'warn');

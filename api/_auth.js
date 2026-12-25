@@ -20,4 +20,22 @@ async function getUser(req) {
   }
 }
 
-module.exports = { getUser, SUPABASE_URL };
+// Records one floor plan read for the signed-in client and says whether it is within the limits
+// (10 an hour and 30 a day per client, 500 a day for the whole site). Returns 'ok', 'user_limit',
+// 'site_limit', or 'error' if Supabase could not be reached.
+async function logFloorplanRead(req) {
+  const header = req.headers.authorization || req.headers.Authorization || '';
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/log_floorplan_read`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: header, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!res.ok) return 'error';
+    return String(await res.json());
+  } catch {
+    return 'error';
+  }
+}
+
+module.exports = { getUser, logFloorplanRead, SUPABASE_URL };

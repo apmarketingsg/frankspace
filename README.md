@@ -144,3 +144,11 @@ Visitors cannot see the rate card: it is not in any file the website sends to a 
 - **How it works:** the planner sends the items a client is looking at to the Supabase function `price` (code in `supabase/functions/price/`). It reads the private tables and sends back prices for those items only. Changes in the tables show up within about a minute.
 - **Adding a new work item:** add it to `CATALOGUE` in `rates.js` (name, scope, kind) and add a row with the same category and id to `rate_items`.
 - **Limits:** a visitor still sees the price of each item they choose, and someone determined could ask the price function about every item one by one. What they cannot do is open your whole rate card in one go.
+
+## Security
+
+- **Database**: every table has row-level security. Clients can read only their own rows; only admins (listed in `public.admins`) can read other clients or change stages, milestones, documents and confirmed quotes. The rate card has no public access; prices come from the `price` function.
+- **Submitted quotes** are locked in the database, not just on the page: once submitted (after a two-minute grace for the final save) a client cannot change their saved quote until an admin presses **Reopen planner**. Clients can change only their own name and phone in their profile.
+- **Floor plan reader**: signed-in clients only, at most 10 reads an hour and 30 a day each, and 500 a day for the whole site (`log_floorplan_read`), so nobody can run up the Gemini bill.
+- **Browser headers** (`vercel.json`): a Content-Security-Policy that allows scripts only from this site (no inline scripts), plus no framing, no MIME sniffing, HSTS, and no caching or search indexing of the admin page.
+- **Secrets** live only in Vercel and Supabase settings: `GEMINI_API_KEY`, the Supabase service role key, Gmail and Resend keys. Never commit them; this repository is public.
